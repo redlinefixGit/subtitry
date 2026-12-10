@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>Субтитры — я говорю</title>
+<script src="config.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -57,7 +58,15 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .share .row button{min-height:44px;font-size:15px;padding:0 12px}
 .share code{font-size:16px;overflow-wrap:anywhere;user-select:all}
 .note{font-size:16px;color:var(--mute);padding:0 12px}
-@media (prefers-reduced-motion:reduce){.msg{transition:none}}
+.vid{position:relative;flex:none;height:42vh;background:#000}
+.vid #rv{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.vid #lv{position:absolute;right:10px;bottom:10px;width:28%;max-width:170px;border-radius:10px;border:2px solid #fff;background:#222}
+.ring{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;padding:24px;text-align:center}
+.rwho{font-size:46px;font-weight:700;line-height:1.1}
+.ans{width:min(78vw,340px);height:min(78vw,340px);border-radius:50%;background:#11823b;border:0;color:#fff;font-size:46px;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{transform:scale(1.06)}}
+.callb{font-size:20px}.callb.on{background:var(--bad);border-color:var(--bad);color:#fff}
+@media (prefers-reduced-motion:reduce){.msg{transition:none}.ans{animation:none}}
 </style>
 </head>
 <body data-page="say">
@@ -77,10 +86,13 @@ p.lead{color:var(--mute);margin:0 0 24px}
     <button class="sayonly" id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
     <button class="sayonly hide" id="bHome" aria-label="Выход">✕</button>
   </div>
+  <div id="vid" class="vid hide"><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video></div>
   <div id="shareBox" class="share hide"></div>
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
   <button id="down" class="hide">↓ Вниз</button>
+  <div id="ring" class="ring hide"><div class="rwho" id="rwho">Звонит внук</div><button id="bAns" class="ans">Ответить</button></div>
   <div class="foot hide" id="foot">
+    <button class="callb hide" id="bCall">📞 Позвонить деду</button>
     <button class="mic" id="bMic">🎤 Начать</button>
     <input type="text" id="typed" placeholder="Или напишите текстом…" enterkeyhint="send">
     <button id="bSend" class="pri">Отправить</button>
@@ -204,6 +216,7 @@ function onWire(m){
     const rf = store.get('rfs.'+room, null); if(rf) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:rf});
     peers.add(m.from); showState();
   }
+  else if(m.k==='ring'||m.k==='ans'||m.k==='sdp'||m.k==='bye') onCall(m);
   else if(m.k==='fs' && mode==='read'){ fs.v = Math.max(18, Math.min(90, +m.px||40)); store.set('fs', fs.v); applyFs(); }
   else if(m.k==='sync' && mode==='read') (m.lines||[]).forEach(x => { if(!lines.has(x.id)) upsert({...x, fin:true}); });
   if(m.from) { peers.add(m.from); showState(); }
@@ -214,6 +227,8 @@ function showState(){
   $('dot').classList.toggle('on', mode==='near' ? !!rec.on : on);
   if(mode==='near'){ $('stx').textContent = rec.on ? 'Слушаю вокруг' : 'Пауза'; return; }
   if(!on){ $('stx').textContent = 'Нет связи… пробую снова'; return; }
+  const cs = {ringing: mode==='say' ? 'Звоню деду…' : 'Звонок', connecting:'Соединяю…', live:'Идёт разговор'}[call.state];
+  if(cs){ $('stx').textContent = cs; return; }
   if(mode==='read') $('stx').textContent = peers.size ? 'На связи' : 'Жду собеседника';
   else $('stx').textContent = peers.size ? 'Дед на связи' : 'Деда пока нет';
 }
@@ -226,7 +241,7 @@ function lineId(){ return ME+'-'+Date.now().toString(36)+Math.random().toString(
 function emit(text, fin){
   if(!rec.cur) rec.cur = lineId();
   rec.ver++;
-  const m = {id:rec.cur, who: mode==='say' ? store.get('name','Собеседник') : '', text, fin};
+  const m = {id:rec.cur, who: mode==='say' ? store.get('name','Внук') : '', text, fin};
   upsert(m);
   if(mode==='say'){
     const now = Date.now();
@@ -260,11 +275,108 @@ function loop(){
     else if(e.error==='network'){ $('stx').textContent='Сервис распознавания недоступен (нет интернета?)'; }
   };
   r.onend = () => { if(rec.cur){ const t=lines.get(rec.cur); if(t) emit(t.text, true); } if(rec.on) setTimeout(loop, 200); };
-  try{ r.start(); }catch(e){ setTimeout(loop, 500); }
+  const tr = call.stream && call.state==='live' ? call.stream.getAudioTracks()[0] : null;
+  try{ if(tr) r.start(tr); else r.start(); }catch(e){ setTimeout(loop, 500); }
 }
 let lock=null;
 async function wake(){ try{ if('wakeLock' in navigator && !lock){ lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null); } }catch(e){} }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && mode) wake(); });
+
+/* ---------- Звонок (WebRTC, сигналы через тот же канал) ---------- */
+const ICE = [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}].concat(window.TURN||[]);
+const call = {pc:null, sid:null, stream:null, state:'idle', ringT:null, tmo:null, lastRing:0, auto:false};
+const rid = () => Math.random().toString(36).slice(2,10);
+const csend = o => { o.id = rid(); o.v = 0; send(o); };
+async function getMedia(){
+  const a = {echoCancellation:true, noiseSuppression:true, autoGainControl:true};
+  try{ return await navigator.mediaDevices.getUserMedia({audio:a, video:{facingMode:'user', width:{ideal:640}, height:{ideal:480}}}); }
+  catch(e){ return await navigator.mediaDevices.getUserMedia({audio:a}); }
+}
+function newPC(){
+  const pc = new RTCPeerConnection({iceServers:ICE});
+  call.stream.getTracks().forEach(t => pc.addTrack(t, call.stream));
+  pc.ontrack = e => { $('rv').srcObject = e.streams[0]; $('rv').play().catch(()=>{}); };
+  pc.onconnectionstatechange = () => {
+    if(pc!==call.pc) return;
+    if(pc.connectionState==='connected') setCall('live');
+    else if(pc.connectionState==='failed') hangup(true, 'Не удалось соединиться');
+  };
+  return pc;
+}
+function gathered(pc){ return new Promise(res => { if(pc.iceGatheringState==='complete') return res(); const t=setTimeout(res, 4000); pc.addEventListener('icegatheringstatechange', () => { if(pc.iceGatheringState==='complete'){ clearTimeout(t); res(); } }); }); }
+function setCall(st){
+  const was = call.state; call.state = st;
+  $('vid').classList.toggle('hide', st==='idle' || (st==='ringing' && mode==='read'));
+  $('ring').classList.toggle('hide', !(st==='ringing' && mode==='read'));
+  if(mode==='say'){
+    $('bCall').classList.toggle('on', st!=='idle'); $('bCall').textContent = st==='idle' ? '📞 Позвонить деду' : '✕ Завершить';
+    $('shareBox').classList.toggle('hide', st!=='idle');
+    if(st==='live' && was!=='live'){ if(rec.on){ try{ rec.r && rec.r.abort(); }catch(e){} } else { call.auto=true; startRec(); } }
+  }
+  if(stick) $('feed').scrollTop = $('feed').scrollHeight;
+  showState();
+}
+function hangup(notify, msg){
+  if(notify && call.sid) csend({k:'bye', sid:call.sid});
+  clearInterval(call.ringT); clearTimeout(call.tmo);
+  if(call.pc){ try{ call.pc.close(); }catch(e){} }
+  if(call.stream) call.stream.getTracks().forEach(t => t.stop());
+  $('rv').srcObject = null; $('lv').srcObject = null;
+  call.pc = null; call.stream = null; call.sid = null;
+  if(mode==='say' && call.auto){ call.auto=false; stopRec(); }
+  else if(mode==='say' && rec.on){ try{ rec.r && rec.r.abort(); }catch(e){} }
+  setCall('idle');
+  if(msg){ $('stx').textContent = msg; setTimeout(showState, 5000); }
+}
+async function startCall(){
+  if(call.state!=='idle') return hangup(true);
+  try{ call.stream = await getMedia(); }catch(e){ $('stx').textContent = 'Нет доступа к камере и микрофону'; return; }
+  $('lv').srcObject = call.stream; call.sid = rid(); setCall('ringing');
+  const ring = () => csend({k:'ring', sid:call.sid, who:store.get('name','Внук')});
+  ring(); call.ringT = setInterval(ring, 2000);
+  call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(true, 'Дед не ответил'); }, 60000);
+}
+async function answer(){
+  const s = call.sid;
+  try{ call.stream = await getMedia(); }catch(e){ hangup(false, 'Нет доступа к микрофону'); return; }
+  if(call.sid!==s) return;
+  $('lv').srcObject = call.stream; csend({k:'ans', sid:s}); setCall('connecting');
+  call.tmo = setTimeout(() => { if(call.state==='connecting') hangup(true, 'Не удалось соединиться'); }, 30000);
+}
+async function onCall(m){
+  if(mode==='read'){
+    if(m.k==='ring'){
+      if(call.state==='idle'){ call.sid = m.sid; $('rwho').textContent = 'Звонит ' + (m.who||'внук'); setCall('ringing'); }
+      if(call.sid===m.sid && call.state==='ringing'){
+        call.lastRing = Date.now(); try{ navigator.vibrate && navigator.vibrate([500,200,500]); }catch(e){}
+        clearTimeout(call.tmo); call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(false); }, 7000);
+      }
+    } else if(m.sid!==call.sid) return;
+    else if(m.k==='sdp' && m.t==='offer' && !call.pc){
+      clearTimeout(call.tmo);
+      const pc = call.pc = newPC();
+      await pc.setRemoteDescription({type:'offer', sdp:m.sdp});
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      if(call.pc===pc) csend({k:'sdp', sid:call.sid, t:'answer', sdp:pc.localDescription.sdp});
+    } else if(m.k==='bye') hangup(false, 'Звонок завершён');
+  } else if(mode==='say'){
+    if(m.sid!==call.sid) return;
+    if(m.k==='ans' && call.state==='ringing'){
+      clearInterval(call.ringT); clearTimeout(call.tmo); setCall('connecting');
+      const pc = call.pc = newPC();
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+      if(call.pc===pc) csend({k:'sdp', sid:call.sid, t:'offer', sdp:pc.localDescription.sdp});
+      call.tmo = setTimeout(() => { if(call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 30000);
+    } else if(m.k==='sdp' && m.t==='answer' && call.pc && !call.pc.remoteDescription){
+      await call.pc.setRemoteDescription({type:'answer', sdp:m.sdp});
+    } else if(m.k==='bye') hangup(false, 'Дед завершил звонок');
+  }
+}
+$('bAns').onclick = answer;
+$('bCall').onclick = startCall;
+window.addEventListener('pagehide', () => { if(call.sid) csend({k:'bye', sid:call.sid}); });
 
 /* ---------- Режимы ---------- */
 function link(r){ return location.origin + location.pathname.replace(/say\.html$/,'') + '#' + r; }
@@ -273,6 +385,7 @@ function enter(m, r){
   $('home').classList.add('hide'); $('app').classList.remove('hide');
   $('feed').innerHTML = '<div class="empty" id="empty">'+(m==='read' ? 'Ждём, когда собеседник начнёт говорить' : m==='near' ? 'Нажмите «Слушать» и положите телефон рядом с говорящим' : 'Нажмите «Начать» и говорите')+'</div>';
   $('foot').classList.toggle('hide', m==='read');
+  $('bCall').classList.toggle('hide', m!=='say' || !window.RTCPeerConnection);
   $('typed').classList.toggle('hide', m!=='say'); $('bSend').classList.toggle('hide', m!=='say');
   $('shareBox').classList.add('hide');
   if(m==='read'){ store.set('lastRoom', r); bus(r); setTimeout(()=>send({k:'hello', id:Math.random().toString(36).slice(2), v:0}), 1500); wake(); }
@@ -280,11 +393,11 @@ function enter(m, r){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
-    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Собеседник'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div>';
+    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div>';
     $('shareBox').classList.remove('hide');
     $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
     $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
-    $('bName').onclick = () => { $('bName').outerHTML = '<input type="text" id="nameIn" value="'+esc(store.get('name',''))+'" placeholder="Например: Вова" style="max-width:240px">'; const i=$('nameIn'); i.focus(); i.onchange = () => { store.set('name', i.value.trim()||'Собеседник'); enter('say', room); }; };
+    $('bName').onclick = () => { $('bName').outerHTML = '<input type="text" id="nameIn" value="'+esc(store.get('name',''))+'" placeholder="Например: Вова" style="max-width:240px">'; const i=$('nameIn'); i.focus(); i.onchange = () => { store.set('name', i.value.trim()||'Внук'); enter('say', room); }; };
     const rfs = d => { const v = Math.max(18, Math.min(90, store.get('rfs.'+room, 40) + d)); store.set('rfs.'+room, v); $('rfv').textContent = v+' px'; if(d) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:v}); };
     $('rMinus').onclick = () => rfs(-4); $('rPlus').onclick = () => rfs(4); rfs(0);
   }
@@ -297,7 +410,7 @@ function leave(){ stopRec(); links.forEach(l=>l.close()); links=[]; if(lock){ tr
 $('bMic').onclick = () => rec.on ? stopRec() : startRec();
 function sendTyped(){
   const t = $('typed').value.trim(); if(!t) return;
-  const id = lineId(); const who = store.get('name','Собеседник');
+  const id = lineId(); const who = store.get('name','Внук');
   upsert({id, who, text:t, fin:true}); send({k:'line', id, v:1, who, text:t, fin:true});
   $('typed').value='';
 }
