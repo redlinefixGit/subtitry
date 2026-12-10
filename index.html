@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<title>Субтитры разговора</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: спокойный, крупный, без мелочей — как телесуфлёр.
+   IDEA: бумажная лента субтитров: каждая фраза — отдельная строка.
+   PICTURE: сама лента текста занимает весь экран.
+   COLOUR/TYPE: тёплый белый + почти чёрный, синий акцент; системный шрифт.
+   LAYOUT: узкая шапка с кнопками, всё остальное — текст. */
+:root{color-scheme:light;--bg:#fffdf7;--ink:#111;--mute:#6b6b6b;--line:#e6e1d3;--acc:#1846d1;--accInk:#fff;--ok:#11823b;--bad:#c2261d;--card:#fff;--fs:34px}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f14;--ink:#f4f1e8;--mute:#9a9a9a;--line:#262a33;--acc:#6f9bff;--accInk:#08101f;--ok:#46d27a;--bad:#ff6b5e;--card:#161a22}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{min-height:52px;border-radius:14px;border:2px solid var(--line);background:var(--card);padding:0 18px;font-weight:600;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.big{display:block;width:100%;min-height:76px;font-size:24px;text-align:left;padding:14px 20px;margin:0 0 14px}
+.big small{display:block;font-size:16px;font-weight:400;color:var(--mute)}
+.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.pri small{color:inherit;opacity:.85}
+input[type=text]{width:100%;min-height:56px;border:2px solid var(--line);border-radius:14px;padding:0 16px;font-size:22px;background:var(--card)}
+.wrap{max-width:720px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 18px 40px}
+h1{font-size:34px;line-height:1.1;margin:8px 0 6px}
+p.lead{color:var(--mute);margin:0 0 24px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hide{display:none!important}
+/* экран чтения */
+#app{display:flex;flex-direction:column;height:100%}
+.bar{display:flex;gap:8px;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px 8px;border-bottom:2px solid var(--line);background:var(--bg);flex:none}
+.bar button{min-width:52px;padding:0 12px;font-size:20px}
+.st{flex:1;font-size:17px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--bad);flex:none}
+.dot.on{background:var(--ok)}
+#feed{flex:1;overflow-y:auto;padding:16px 18px 30px;font-size:var(--fs);line-height:1.3;overscroll-behavior:contain}
+.msg{margin:0 0 .55em;padding-bottom:.35em;border-bottom:1px solid var(--line);color:var(--mute);transition:color .3s}
+.msg .who{display:block;font-size:max(15px,calc(var(--fs)*.45));font-weight:700;letter-spacing:.01em;color:var(--acc)}
+.msg.last{color:var(--ink)}
+.msg.mine{opacity:.45;font-size:.6em}
+.msg.tmp .tx::after{content:" …";color:var(--mute)}
+.empty{color:var(--mute);font-size:calc(var(--fs)*.75);text-align:center;margin-top:20vh}
+#down{position:fixed;right:16px;bottom:96px;background:var(--acc);color:var(--accInk);border:0;font-size:22px}
+.foot{flex:none;border-top:2px solid var(--line);padding:10px 10px max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap}
+.foot input{flex:1 1 200px;font-size:20px}
+.mic{min-width:160px;font-size:20px}
+.mic.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.share{background:var(--card);border:2px dashed var(--acc);border-radius:14px;padding:12px 14px;margin:10px;font-size:17px}
+.share .row button{min-height:44px;font-size:15px;padding:0 12px}
+.share code{font-size:16px;overflow-wrap:anywhere;user-select:all}
+.note{font-size:16px;color:var(--mute);padding:0 12px}
+@media (prefers-reduced-motion:reduce){.msg{transition:none}}
+</style>
+</head>
+<body>
+
+<!-- Стартовый экран -->
+<div id="home" class="wrap">
+  <h1>Субтитры разговора</h1>
+  <p class="lead">Речь собеседника появляется на экране крупным текстом.</p>
+  <button class="big pri" id="bRead">Читать разговор<small>Для того, кто не слышит. Нужен код или ссылка от собеседника</small></button>
+  <div id="codeBox" class="hide" style="margin:-4px 0 18px">
+    <div class="row"><input type="text" id="code" placeholder="Код из 6 цифр" inputmode="numeric" autocomplete="off" style="flex:1 1 220px"><button class="pri" id="bGo">Войти</button></div>
+  </div>
+  <button class="big" id="bSay">Я говорю<small>Создать комнату: телефон слушает ваш голос и отправляет текст</small></button>
+  <button class="big" id="bNear">Слушать рядом<small>Без комнаты: этот телефон сам распознаёт всё, что слышит</small></button>
+  <p class="note" id="hint"></p>
+</div>
+
+<!-- Рабочий экран (общий для трёх режимов) -->
+<div id="app" class="hide">
+  <div class="bar">
+    <div class="st"><span class="dot" id="dot"></span><span id="stx">Подключаюсь…</span></div>
+    <button id="bMinus" aria-label="Мельче">А−</button>
+    <button id="bPlus" aria-label="Крупнее">А+</button>
+    <button id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
+    <button id="bHome" aria-label="Выход">✕</button>
+  </div>
+  <div id="shareBox" class="share hide"></div>
+  <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
+  <button id="down" class="hide">↓ Вниз</button>
+  <div class="foot hide" id="foot">
+    <button class="mic" id="bMic">🎤 Начать</button>
+    <input type="text" id="typed" placeholder="Или напишите текстом…" enterkeyhint="send">
+    <button id="bSend" class="pri">Отправить</button>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('subs.'+k); return v===null? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('subs.'+k, JSON.stringify(v)); }catch(e){} }
+};
+const ME = store.get('me', null) || Math.random().toString(36).slice(2,10);
+store.set('me', ME);
+
+/* ---------- Мини-клиент MQTT поверх WebSocket (без внешних библиотек) ---------- */
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const enc = new TextEncoder(), dec = new TextDecoder();
+function varLen(n){ const o=[]; do{ let b=n%128; n=Math.floor(n/128); if(n>0) b|=128; o.push(b);}while(n>0); return o; }
+function str(s){ const b=enc.encode(s); return [b.length>>8, b.length&255, ...b]; }
+function pkt(type, body){ return new Uint8Array([type, ...varLen(body.length), ...body]); }
+class Link {
+  constructor(url, topic, onMsg, onState){ this.url=url; this.topic=topic; this.onMsg=onMsg; this.onState=onState; this.up=false; this.buf=new Uint8Array(0); this.wait=1000; this.open(); }
+  open(){
+    let ws; try{ ws = new WebSocket(this.url, ['mqtt']); }catch(e){ return this.retry(); }
+    this.ws = ws; ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      const cid = 'subs-'+ME+'-'+Math.random().toString(36).slice(2,6);
+      ws.send(pkt(0x10, [...str('MQTT'), 4, 2, 0, 30, ...str(cid)]));
+    };
+    ws.onmessage = e => this.feed(new Uint8Array(e.data));
+    ws.onclose = () => { this.set(false); clearInterval(this.ping); this.retry(); };
+    ws.onerror = () => { try{ ws.close(); }catch(e){} };
+  }
+  retry(){ clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), this.wait); this.wait = Math.min(this.wait*2, 15000); }
+  set(v){ if(this.up!==v){ this.up=v; this.onState(); } }
+  feed(chunk){
+    const b = new Uint8Array(this.buf.length+chunk.length); b.set(this.buf); b.set(chunk, this.buf.length); this.buf = b;
+    for(;;){
+      if(this.buf.length<2) return;
+      let len=0, mul=1, i=1, byte;
+      do{ if(i>=this.buf.length) return; byte=this.buf[i++]; len+=(byte&127)*mul; mul*=128; }while(byte&128);
+      if(this.buf.length < i+len) return;
+      const type=this.buf[0]>>4, body=this.buf.slice(i, i+len);
+      this.buf = this.buf.slice(i+len);
+      if(type===2){ // CONNACK
+        if(body[1]===0){
+          this.wait=1000; this.set(true);
+          this.ws.send(pkt(0x82, [0,1, ...str(this.topic), 0]));
+          this.ping = setInterval(() => { try{ this.ws.send(new Uint8Array([0xC0,0])); }catch(e){} }, 20000);
+        }
+      } else if(type===3){ // PUBLISH (QoS 0)
+        const tl=(body[0]<<8)|body[1];
+        try{ this.onMsg(JSON.parse(dec.decode(body.slice(2+tl)))); }catch(e){}
+      }
+    }
+  }
+  pub(obj){ if(!this.up) return; try{ this.ws.send(pkt(0x30, [...str(this.topic), ...enc.encode(JSON.stringify(obj))])); }catch(e){} }
+  close(){ clearTimeout(this.rt); clearInterval(this.ping); if(this.ws){ this.ws.onclose=null; try{ this.ws.close(); }catch(e){} } }
+}
+let links = [];
+const seen = new Set();
+function bus(room){
+  const topic = 'vee-subtitles/v1/'+room;
+  links = BROKERS.map(u => new Link(u, topic, onWire, showState));
+}
+function send(obj){ obj.from = ME; obj.n = (obj.n||0); links.forEach(l => l.pub(obj)); }
+
+/* ---------- Состояние и отрисовка ---------- */
+let mode = null, room = null, lines = new Map(), stick = true;
+function newRoom(){ let s=''; for(let i=0;i<6;i++) s+=Math.floor(Math.random()*10); return s.replace(/^0/,'7'); }
+const fs = { v: store.get('fs', 34) };
+function applyFs(){ document.documentElement.style.setProperty('--fs', fs.v+'px'); }
+function applyTheme(){ document.documentElement.dataset.theme = store.get('theme','light'); }
+applyFs(); applyTheme();
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function upsert(m){
+  // m: {id, who, text, fin, mine, from}
+  if(!m.text || !m.text.trim()) return;
+  const isNew = !lines.has(m.id);
+  const prev = lines.get(m.id);
+  if(prev && prev.fin && !m.fin) return;            // не откатываем готовую фразу
+  lines.set(m.id, m);
+  let el = document.querySelector('[data-id="'+CSS.escape(m.id)+'"]');
+  if(!el){
+    el = document.createElement('div'); el.className='msg'; el.dataset.id = m.id;
+    el.innerHTML = '<span class="who"></span><span class="tx"></span>';
+    $('feed').appendChild(el);
+    $('empty') && $('empty').remove();
+    if(!m.mine && mode==='read'){ try{ navigator.vibrate && navigator.vibrate(60); }catch(e){} }
+  }
+  el.querySelector('.who').textContent = m.who || '';
+  el.querySelector('.tx').textContent = m.text.trim();
+  el.classList.toggle('tmp', !m.fin);
+  el.classList.toggle('mine', !!m.mine);
+  // «последняя» — только последние 2 чужие строки яркие
+  const all = [...document.querySelectorAll('.msg:not(.mine)')];
+  all.forEach((x,i) => x.classList.toggle('last', i >= all.length-2));
+  while($('feed').children.length > 300) $('feed').firstElementChild.remove();
+  if(stick) $('feed').scrollTop = $('feed').scrollHeight;
+  if(isNew && m.fin) saveHist();
+}
+function saveHist(){ if(mode==='say') store.set('hist.'+room, [...lines.values()].filter(x=>x.fin).slice(-30)); }
+$('feed').addEventListener('scroll', () => {
+  const f=$('feed'); stick = f.scrollHeight - f.scrollTop - f.clientHeight < 60;
+  $('down').classList.toggle('hide', stick);
+});
+$('down').onclick = () => { stick=true; $('feed').scrollTop=$('feed').scrollHeight; $('down').classList.add('hide'); };
+
+function onWire(m){
+  if(!m || m.from===ME) return;
+  const key = m.k+':'+m.id+':'+m.v+':'+(m.from||'');
+  if(seen.has(key)) return; seen.add(key); if(seen.size>2000) seen.clear();
+  if(m.k==='line') upsert({id:m.id, who:m.who, text:m.text, fin:m.fin, from:m.from});
+  else if(m.k==='hello' && mode==='say'){
+    const h=[...lines.values()].filter(x=>x.fin && !x.remote).slice(-15);
+    send({k:'sync', id:Math.random().toString(36).slice(2), v:0, lines:h.map(x=>({id:x.id, who:x.who, text:x.text}))});
+    peers.add(m.from); showState();
+  }
+  else if(m.k==='sync' && mode==='read') (m.lines||[]).forEach(x => { if(!lines.has(x.id)) upsert({...x, fin:true}); });
+  if(m.from) { peers.add(m.from); showState(); }
+}
+const peers = new Set();
+function showState(){
+  const on = links.some(l => l.up);
+  $('dot').classList.toggle('on', mode==='near' ? !!rec.on : on);
+  if(mode==='near'){ $('stx').textContent = rec.on ? 'Слушаю вокруг' : 'Пауза'; return; }
+  if(!on){ $('stx').textContent = 'Нет связи… пробую снова'; return; }
+  if(mode==='read') $('stx').textContent = peers.size ? 'На связи' : 'Жду собеседника';
+  else $('stx').textContent = 'Код '+room + (peers.size ? ' · на связи' : ' · никого');
+}
+
+/* ---------- Распознавание речи ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const android = /Android/i.test(navigator.userAgent);
+const rec = { on:false, r:null, cur:null, ver:0, lastSent:0, timer:null };
+function lineId(){ return ME+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
+function emit(text, fin){
+  if(!rec.cur) rec.cur = lineId();
+  rec.ver++;
+  const m = {id:rec.cur, who: mode==='say' ? store.get('name','Собеседник') : '', text, fin};
+  upsert(m);
+  if(mode==='say'){
+    const now = Date.now();
+    if(fin || now-rec.lastSent > 350){ rec.lastSent = now; send({k:'line', id:m.id, v:rec.ver, who:m.who, text, fin}); }
+  }
+  if(fin) rec.cur = null;
+}
+function startRec(){
+  if(!SR){ $('stx').textContent='Этот браузер не умеет распознавать речь. Откройте в Chrome.'; return; }
+  rec.on = true; $('bMic').classList.add('on'); $('bMic').textContent = mode==='near' ? '⏸ Я говорю' : '■ Стоп';
+  loop(); wake(); showState();
+}
+function stopRec(){
+  rec.on = false; $('bMic').classList.remove('on'); $('bMic').textContent = mode==='near' ? '▶ Слушать' : '🎤 Начать';
+  try{ rec.r && rec.r.abort(); }catch(e){}
+  if(rec.cur){ const t=lines.get(rec.cur); if(t) emit(t.text, true); }
+  showState();
+}
+function loop(){
+  if(!rec.on) return;
+  const r = new SR(); rec.r = r;
+  r.lang = 'ru-RU'; r.interimResults = true; r.continuous = !android; r.maxAlternatives = 1;
+  r.onresult = e => {
+    let fin='', tmp='';
+    for(let i=e.resultIndex;i<e.results.length;i++){ const t=e.results[i][0].transcript; if(e.results[i].isFinal) fin+=t; else tmp+=t; }
+    if(fin) emit(fin, true);
+    if(tmp) emit(tmp, false);
+  };
+  r.onerror = e => {
+    if(e.error==='not-allowed' || e.error==='service-not-allowed'){ rec.on=false; stopRec(); $('stx').textContent='Нет доступа к микрофону. Разрешите его в настройках браузера.'; }
+    else if(e.error==='network'){ $('stx').textContent='Сервис распознавания недоступен (нет интернета?)'; }
+  };
+  r.onend = () => { if(rec.cur){ const t=lines.get(rec.cur); if(t) emit(t.text, true); } if(rec.on) setTimeout(loop, 200); };
+  try{ r.start(); }catch(e){ setTimeout(loop, 500); }
+}
+let lock=null;
+async function wake(){ try{ if('wakeLock' in navigator && !lock){ lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null); } }catch(e){} }
+document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && mode) wake(); });
+
+/* ---------- Режимы ---------- */
+function link(r){ return location.origin + location.pathname + '?r=' + encodeURIComponent(r); }
+function enter(m, r){
+  mode = m; room = r; lines.clear(); peers.clear();
+  $('home').classList.add('hide'); $('app').classList.remove('hide');
+  $('feed').innerHTML = '<div class="empty" id="empty">'+(m==='read' ? 'Ждём, когда собеседник начнёт говорить' : m==='near' ? 'Нажмите «Слушать» и положите телефон рядом с говорящим' : 'Нажмите «Начать» и говорите')+'</div>';
+  $('foot').classList.toggle('hide', m==='read');
+  $('typed').classList.toggle('hide', m!=='say'); $('bSend').classList.toggle('hide', m!=='say');
+  $('shareBox').classList.add('hide');
+  if(m==='read'){ store.set('lastRoom', r); bus(r); setTimeout(()=>send({k:'hello', id:Math.random().toString(36).slice(2), v:0}), 1500); wake(); }
+  if(m==='say'){
+    store.set('myRoom', r); bus(r);
+    (store.get('hist.'+r, [])).forEach(x => upsert(x));
+    const url = link(r);
+    $('shareBox').innerHTML = 'Отправьте дедушке ссылку: <code>'+esc(url)+'</code><br>или код: <b>'+esc(r)+'</b><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Собеседник'))+'</button><button id="bNew">Новая комната</button></div>';
+    $('shareBox').classList.remove('hide');
+    $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
+    $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
+    $('bName').onclick = () => { $('bName').outerHTML = '<input type="text" id="nameIn" value="'+esc(store.get('name',''))+'" placeholder="Например: Вова" style="max-width:240px">'; const i=$('nameIn'); i.focus(); i.onchange = () => { store.set('name', i.value.trim()||'Собеседник'); enter('say', room); }; };
+    $('bNew').onclick = () => { leave(); enter('say', newRoom()); };
+  }
+  if(m==='near') { $('bMic').textContent='▶ Слушать'; }
+  else $('bMic').textContent='🎤 Начать';
+  history.replaceState(null, '', m==='read' ? '?r='+encodeURIComponent(r) : m==='say' ? '?r='+encodeURIComponent(r)+'&m=say' : '?m=near');
+  showState();
+}
+function leave(){ stopRec(); links.forEach(l=>l.close()); links=[]; if(lock){ try{ lock.release(); }catch(e){} lock=null; } }
+$('bMic').onclick = () => rec.on ? stopRec() : startRec();
+function sendTyped(){
+  const t = $('typed').value.trim(); if(!t) return;
+  const id = lineId(); const who = store.get('name','Собеседник');
+  upsert({id, who, text:t, fin:true}); send({k:'line', id, v:1, who, text:t, fin:true});
+  $('typed').value='';
+}
+$('bSend').onclick = sendTyped;
+$('typed').addEventListener('keydown', e => { if(e.key==='Enter') sendTyped(); });
+$('bPlus').onclick = () => { fs.v = Math.min(80, fs.v+4); store.set('fs', fs.v); applyFs(); };
+$('bMinus').onclick = () => { fs.v = Math.max(18, fs.v-4); store.set('fs', fs.v); applyFs(); };
+$('bTheme').onclick = () => { store.set('theme', store.get('theme','light')==='light'?'dark':'light'); applyTheme(); };
+$('bHome').onclick = () => { leave(); store.set('lastRoom', null); mode=null; history.replaceState(null,'',location.pathname); $('app').classList.add('hide'); $('home').classList.remove('hide'); };
+
+$('bRead').onclick = () => { $('codeBox').classList.remove('hide'); $('code').focus(); };
+function goCode(){ const c=$('code').value.replace(/\D+/g,''); if(c.length>=4) enter('read', c); }
+$('bGo').onclick = goCode;
+$('code').addEventListener('keydown', e => { if(e.key==='Enter') goCode(); });
+$('bSay').onclick = () => enter('say', store.get('myRoom', null) || newRoom());
+$('bNear').onclick = () => enter('near', null);
+if(!SR) $('hint').textContent = 'В этом браузере нет распознавания речи: здесь можно только читать. Чтобы говорить, откройте в Google Chrome.';
+
+/* ---------- Старт ---------- */
+const q = new URLSearchParams(location.search);
+const qr = (q.get('r')||'').replace(/\D+/g,'');
+if(qr && q.get('m')==='say') enter('say', qr);
+else if(qr) enter('read', qr);
+else if(q.get('m')==='near') enter('near', null);
+else if(store.get('lastRoom', null)) enter('read', store.get('lastRoom'));
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
