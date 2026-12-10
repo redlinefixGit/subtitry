@@ -32,6 +32,8 @@ h1{font-size:34px;line-height:1.1;margin:8px 0 6px}
 p.lead{color:var(--mute);margin:0 0 24px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .hide{display:none!important}
+[data-page=read] .sayonly{display:none!important}
+[data-page=read] .st{font-size:22px;font-weight:600}
 /* экран чтения */
 #app{display:flex;flex-direction:column;height:100%}
 .bar{display:flex;gap:8px;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px 8px;border-bottom:2px solid var(--line);background:var(--bg);flex:none}
@@ -58,29 +60,22 @@ p.lead{color:var(--mute);margin:0 0 24px}
 @media (prefers-reduced-motion:reduce){.msg{transition:none}}
 </style>
 </head>
-<body>
+<body data-page="read">
 
-<!-- Стартовый экран -->
-<div id="home" class="wrap">
-  <h1>Субтитры разговора</h1>
-  <p class="lead">Речь собеседника появляется на экране крупным текстом.</p>
-  <button class="big pri" id="bRead">Читать разговор<small>Для того, кто не слышит. Нужен код или ссылка от собеседника</small></button>
-  <div id="codeBox" class="hide" style="margin:-4px 0 18px">
-    <div class="row"><input type="text" id="code" placeholder="Код из 6 цифр" inputmode="numeric" autocomplete="off" style="flex:1 1 220px"><button class="pri" id="bGo">Войти</button></div>
-  </div>
-  <button class="big" id="bSay">Я говорю<small>Создать комнату: телефон слушает ваш голос и отправляет текст</small></button>
-  <button class="big" id="bNear">Слушать рядом<small>Без комнаты: этот телефон сам распознаёт всё, что слышит</small></button>
-  <p class="note" id="hint"></p>
+<!-- Стартовый экран (только если открыли без ссылки) -->
+<div id="home" class="wrap hide">
+  <h1>Субтитры</h1>
+  <p class="lead" style="font-size:26px;color:var(--ink)">Откройте ссылку, которую вам прислал внук.</p>
 </div>
 
 <!-- Рабочий экран (общий для трёх режимов) -->
 <div id="app" class="hide">
   <div class="bar">
     <div class="st"><span class="dot" id="dot"></span><span id="stx">Подключаюсь…</span></div>
-    <button id="bMinus" aria-label="Мельче">А−</button>
-    <button id="bPlus" aria-label="Крупнее">А+</button>
-    <button id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
-    <button id="bHome" aria-label="Выход">✕</button>
+    <button class="sayonly" id="bMinus" aria-label="Мельче">А−</button>
+    <button class="sayonly" id="bPlus" aria-label="Крупнее">А+</button>
+    <button class="sayonly" id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
+    <button class="sayonly hide" id="bHome" aria-label="Выход">✕</button>
   </div>
   <div id="shareBox" class="share hide"></div>
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
@@ -157,8 +152,9 @@ function send(obj){ obj.from = ME; obj.n = (obj.n||0); links.forEach(l => l.pub(
 
 /* ---------- Состояние и отрисовка ---------- */
 let mode = null, room = null, lines = new Map(), stick = true;
-function newRoom(){ let s=''; for(let i=0;i<6;i++) s+=Math.floor(Math.random()*10); return s.replace(/^0/,'7'); }
-const fs = { v: store.get('fs', 34) };
+function newRoom(){ const a=new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+const PAGE = document.body.dataset.page;
+const fs = { v: store.get('fs', PAGE==='read' ? 40 : 34) };
 function applyFs(){ document.documentElement.style.setProperty('--fs', fs.v+'px'); }
 function applyTheme(){ document.documentElement.dataset.theme = store.get('theme','light'); }
 applyFs(); applyTheme();
@@ -205,8 +201,10 @@ function onWire(m){
   else if(m.k==='hello' && mode==='say'){
     const h=[...lines.values()].filter(x=>x.fin && !x.remote).slice(-15);
     send({k:'sync', id:Math.random().toString(36).slice(2), v:0, lines:h.map(x=>({id:x.id, who:x.who, text:x.text}))});
+    const rf = store.get('rfs.'+room, null); if(rf) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:rf});
     peers.add(m.from); showState();
   }
+  else if(m.k==='fs' && mode==='read'){ fs.v = Math.max(18, Math.min(90, +m.px||40)); store.set('fs', fs.v); applyFs(); }
   else if(m.k==='sync' && mode==='read') (m.lines||[]).forEach(x => { if(!lines.has(x.id)) upsert({...x, fin:true}); });
   if(m.from) { peers.add(m.from); showState(); }
 }
@@ -217,7 +215,7 @@ function showState(){
   if(mode==='near'){ $('stx').textContent = rec.on ? 'Слушаю вокруг' : 'Пауза'; return; }
   if(!on){ $('stx').textContent = 'Нет связи… пробую снова'; return; }
   if(mode==='read') $('stx').textContent = peers.size ? 'На связи' : 'Жду собеседника';
-  else $('stx').textContent = 'Код '+room + (peers.size ? ' · на связи' : ' · никого');
+  else $('stx').textContent = peers.size ? 'Дед на связи' : 'Деда пока нет';
 }
 
 /* ---------- Распознавание речи ---------- */
@@ -269,7 +267,7 @@ async function wake(){ try{ if('wakeLock' in navigator && !lock){ lock = await n
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && mode) wake(); });
 
 /* ---------- Режимы ---------- */
-function link(r){ return location.origin + location.pathname + '?r=' + encodeURIComponent(r); }
+function link(r){ return location.origin + location.pathname.replace(/say\.html$/,'') + '#' + r; }
 function enter(m, r){
   mode = m; room = r; lines.clear(); peers.clear();
   $('home').classList.add('hide'); $('app').classList.remove('hide');
@@ -282,16 +280,17 @@ function enter(m, r){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
-    $('shareBox').innerHTML = 'Отправьте дедушке ссылку: <code>'+esc(url)+'</code><br>или код: <b>'+esc(r)+'</b><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Собеседник'))+'</button><button id="bNew">Новая комната</button></div>';
+    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Собеседник'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div>';
     $('shareBox').classList.remove('hide');
     $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
     $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
     $('bName').onclick = () => { $('bName').outerHTML = '<input type="text" id="nameIn" value="'+esc(store.get('name',''))+'" placeholder="Например: Вова" style="max-width:240px">'; const i=$('nameIn'); i.focus(); i.onchange = () => { store.set('name', i.value.trim()||'Собеседник'); enter('say', room); }; };
-    $('bNew').onclick = () => { leave(); enter('say', newRoom()); };
+    const rfs = d => { const v = Math.max(18, Math.min(90, store.get('rfs.'+room, 40) + d)); store.set('rfs.'+room, v); $('rfv').textContent = v+' px'; if(d) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:v}); };
+    $('rMinus').onclick = () => rfs(-4); $('rPlus').onclick = () => rfs(4); rfs(0);
   }
   if(m==='near') { $('bMic').textContent='▶ Слушать'; }
   else $('bMic').textContent='🎤 Начать';
-  history.replaceState(null, '', m==='read' ? '?r='+encodeURIComponent(r) : m==='say' ? '?r='+encodeURIComponent(r)+'&m=say' : '?m=near');
+  history.replaceState(null, '', location.pathname + (m==='near' ? '?m=near' : ''));
   showState();
 }
 function leave(){ stopRec(); links.forEach(l=>l.close()); links=[]; if(lock){ try{ lock.release(); }catch(e){} lock=null; } }
@@ -309,21 +308,17 @@ $('bMinus').onclick = () => { fs.v = Math.max(18, fs.v-4); store.set('fs', fs.v)
 $('bTheme').onclick = () => { store.set('theme', store.get('theme','light')==='light'?'dark':'light'); applyTheme(); };
 $('bHome').onclick = () => { leave(); store.set('lastRoom', null); mode=null; history.replaceState(null,'',location.pathname); $('app').classList.add('hide'); $('home').classList.remove('hide'); };
 
-$('bRead').onclick = () => { $('codeBox').classList.remove('hide'); $('code').focus(); };
-function goCode(){ const c=$('code').value.replace(/\D+/g,''); if(c.length>=4) enter('read', c); }
-$('bGo').onclick = goCode;
-$('code').addEventListener('keydown', e => { if(e.key==='Enter') goCode(); });
-$('bSay').onclick = () => enter('say', store.get('myRoom', null) || newRoom());
-$('bNear').onclick = () => enter('near', null);
-if(!SR) $('hint').textContent = 'В этом браузере нет распознавания речи: здесь можно только читать. Чтобы говорить, откройте в Google Chrome.';
-
 /* ---------- Старт ---------- */
 const q = new URLSearchParams(location.search);
-const qr = (q.get('r')||'').replace(/\D+/g,'');
-if(qr && q.get('m')==='say') enter('say', qr);
-else if(qr) enter('read', qr);
-else if(q.get('m')==='near') enter('near', null);
-else if(store.get('lastRoom', null)) enter('read', store.get('lastRoom'));
+const qr = (location.hash.slice(1)||'').replace(/[^0-9a-f]/gi,'').toLowerCase();
+if(PAGE==='say'){
+  if(q.get('m')==='near') enter('near', null);
+  else enter('say', store.get('myRoom', null) || newRoom());
+  if(!SR) $('stx').textContent = 'Тут нет распознавания речи. Откройте в Google Chrome.';
+} else {
+  const r = qr || store.get('lastRoom', null);
+  if(r) enter('read', r); else $('home').classList.remove('hide');
+}
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
