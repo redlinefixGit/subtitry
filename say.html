@@ -13,66 +13,94 @@
 /* VOICE: спокойный, крупный, без мелочей — как телесуфлёр.
    IDEA: бумажная лента субтитров: каждая фраза — отдельная строка.
    PICTURE: сама лента текста занимает весь экран.
-   COLOUR/TYPE: тёплый белый + почти чёрный, синий акцент; системный шрифт.
-   LAYOUT: узкая шапка с кнопками, всё остальное — текст. */
-:root{color-scheme:light;--bg:#fffdf7;--ink:#111;--mute:#6b6b6b;--line:#e6e1d3;--acc:#1846d1;--accInk:#fff;--ok:#11823b;--bad:#c2261d;--card:#fff;--fs:34px}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f14;--ink:#f4f1e8;--mute:#9a9a9a;--line:#262a33;--acc:#6f9bff;--accInk:#08101f;--ok:#46d27a;--bad:#ff6b5e;--card:#161a22}
+   COLOUR/TYPE: тёплый белый + почти чёрный, синий акцент, зелёный только у звонка; системный шрифт.
+   LAYOUT: узкая шапка со статусом, лента текста, внизу одна строка управления.
+           Всё редкое (ссылка, серверы, шрифты) убрано в выдвижную панель настроек. */
+:root{color-scheme:light;--bg:#fffdf7;--ink:#111;--mute:#6b6b6b;--line:#e9e4d6;--soft:#f3efe3;--acc:#1846d1;--accInk:#fff;--ok:#11823b;--bad:#c2261d;--card:#fff;--fs:34px;--shadow:0 12px 44px rgba(30,25,10,.2)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f14;--ink:#f4f1e8;--mute:#9a9a9a;--line:#262a33;--soft:#1c212b;--acc:#6f9bff;--accInk:#08101f;--ok:#2fae62;--bad:#e5554a;--card:#161a22;--shadow:0 12px 44px rgba(0,0,0,.65)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
 button,input{font:inherit;color:inherit}
-button{min-height:52px;border-radius:14px;border:2px solid var(--line);background:var(--card);padding:0 18px;font-weight:600;cursor:pointer}
+button{min-height:52px;border-radius:16px;border:0;background:var(--soft);padding:0 18px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .08s,background-color .2s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.big{display:block;width:100%;min-height:76px;font-size:24px;text-align:left;padding:14px 20px;margin:0 0 14px}
-.big small{display:block;font-size:16px;font-weight:400;color:var(--mute)}
-.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
-.pri small{color:inherit;opacity:.85}
-input[type=text],input[type=password]{width:100%;min-height:56px;border:2px solid var(--line);border-radius:14px;padding:0 16px;font-size:22px;background:var(--card)}
+.pri{background:var(--acc);color:var(--accInk)}
+input[type=text],input[type=password]{width:100%;min-height:52px;border:1.5px solid var(--line);border-radius:16px;padding:0 16px;font-size:18px;background:var(--card)}
 .wrap{max-width:720px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 18px 40px}
 h1{font-size:34px;line-height:1.1;margin:8px 0 6px}
 p.lead{color:var(--mute);margin:0 0 24px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .hide{display:none!important}
+.icon{width:48px;min-width:48px;padding:0;display:inline-grid;place-items:center}
+.icon svg,#bSend svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 [data-page=read] .sayonly{display:none!important}
-[data-compact] .wide{display:none!important}
-[data-compact] .foot .mic{min-width:0;flex:1 1 130px}[data-compact] .foot .callb{flex:1 1 100%}
-[data-page=read] .st{font-size:22px;font-weight:600}
-/* экран чтения */
-#app{display:flex;flex-direction:column;height:100%}
-.bar{display:flex;gap:8px;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px 8px;border-bottom:2px solid var(--line);background:var(--bg);flex:none}
-.bar button{min-width:52px;padding:0 12px;font-size:20px}
-.st{flex:1;font-size:17px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dot{width:14px;height:14px;border-radius:50%;background:var(--bad);flex:none}
-.dot.on{background:var(--ok)}
+.nearonly{display:none}
+[data-mode=near] .nearonly{display:inline-block}
+[data-page=read] .st{font-size:22px}
+/* рабочий экран */
+#app{display:flex;flex-direction:column;height:100%;height:100dvh}
+.bar{display:flex;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px 18px;border-bottom:1px solid var(--line);background:var(--bg);flex:none;min-height:68px}
+.bar button{min-width:48px;min-height:48px;padding:0 12px;font-size:18px}
+.st{flex:1;font-size:17px;font-weight:600;display:flex;align-items:center;gap:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:12px;height:12px;margin-left:4px;border-radius:50%;background:var(--bad);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--bad) 20%,transparent)}
+.dot.on{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 20%,transparent)}
 #feed{flex:1;overflow-y:auto;padding:16px 18px 30px;font-size:var(--fs);line-height:1.3;overscroll-behavior:contain}
 .msg{margin:0 0 .55em;padding-bottom:.35em;border-bottom:1px solid var(--line);color:var(--mute);transition:color .3s}
 .msg .who{display:block;font-size:max(15px,calc(var(--fs)*.45));font-weight:700;letter-spacing:.01em;color:var(--acc)}
 .msg.last{color:var(--ink)}
 .msg.mine{opacity:.45;font-size:.6em}
 .msg.tmp .tx::after{content:" …";color:var(--mute)}
-.empty{color:var(--mute);font-size:calc(var(--fs)*.75);text-align:center;margin-top:20vh}
-#down{position:fixed;right:16px;bottom:96px;background:var(--acc);color:var(--accInk);border:0;font-size:22px}
-.foot{flex:none;border-top:2px solid var(--line);padding:10px 10px max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap}
-.foot input{flex:1 1 200px;font-size:20px}
-.mic{min-width:160px;font-size:20px}
-.mic.on{background:var(--bad);border-color:var(--bad);color:#fff}
-.share{max-height:52vh;overflow-y:auto;background:var(--card);border:2px dashed var(--acc);border-radius:14px;padding:12px 14px;margin:10px;font-size:17px}
-.share .row button{min-height:44px;font-size:15px;padding:0 12px}
-.share code{font-size:16px;overflow-wrap:anywhere;user-select:all}
-.tbox{margin-top:10px;display:grid;gap:8px}.tbox input{min-height:46px;font-size:17px}
-.note{font-size:16px;color:var(--mute);padding:0 12px}
+.empty{color:var(--mute);font-size:calc(var(--fs)*.75);text-align:center;margin-top:20vh;text-wrap:balance}
+[data-page=say] .empty{font-size:21px;margin-top:16vh;line-height:1.4}
+.empty small{display:block;font-size:15px;margin-top:12px}
+#down{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 170px);background:var(--acc);color:var(--accInk);font-size:18px;border-radius:26px;box-shadow:var(--shadow)}
+[data-page=read] #down{bottom:calc(env(safe-area-inset-bottom) + 120px)}
+/* нижняя строка управления (страница внука) */
+.foot{flex:none;border-top:1px solid var(--line);padding:12px 12px max(12px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.callb{grid-column:1/-1;min-height:60px;font-size:20px;background:var(--ok);color:#fff}
+.callb.on{background:var(--bad)}
+.mic{font-size:17px;padding:0 16px;white-space:nowrap}
+.mic.on{background:var(--bad);color:#fff}
+[data-mode=near] .mic{grid-column:1/-1;min-height:64px;font-size:20px}
+#bSend{width:52px;padding:0;display:grid;place-items:center}
+/* нижняя кнопка деда */
+.rfoot{flex:none;border-top:1px solid var(--line);padding:12px 12px max(12px,env(safe-area-inset-bottom))}
+.rfoot button{display:block;width:100%;min-height:78px;font-size:26px;border-radius:22px;background:var(--ok);color:#fff}
+.rfoot button.on{background:var(--bad)}
+/* панель настроек */
+.sheet{position:fixed;inset:0;z-index:8;background:rgba(12,12,10,.45);display:flex;align-items:flex-end;justify-content:center;animation:fade .18s}
+.panel{width:100%;max-width:560px;max-height:88vh;max-height:88dvh;overflow-y:auto;background:var(--bg);border-radius:26px 26px 0 0;padding:0 20px max(20px,env(safe-area-inset-bottom));box-shadow:var(--shadow);animation:up .24s cubic-bezier(.2,.8,.2,1);overscroll-behavior:contain}
+@media (min-width:700px){.sheet{align-items:center}.panel{border-radius:26px;max-height:86vh}}
+.shead{position:sticky;top:0;z-index:1;background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:16px 0 10px}
+.shead b{font-size:24px}
+.sec{padding:16px 0 18px;border-top:1px solid var(--line)}
+.sec h3{margin:0 0 10px;font-size:13px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
+.sec p{margin:0 0 12px;font-size:15px;line-height:1.4;color:var(--mute)}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;font-size:17px}
+.val{flex:1;color:var(--ink);font-size:16px;overflow:hidden;text-overflow:ellipsis}
+.panel button{min-height:44px;font-size:16px;padding:0 16px;border-radius:12px;flex:none}
+.panel .icon{width:44px;min-width:44px;padding:0;border-radius:50%}
+.panel input{min-height:48px;font-size:17px;border-radius:12px}
+.step{display:inline-flex;align-items:center;gap:4px;flex:none}
+.step button{width:44px;padding:0;font-size:20px}
+.step span{min-width:64px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mute);font-size:16px}
+.linkbox{font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;user-select:all;margin-bottom:10px}
+.tbox{margin-top:10px;display:grid;gap:8px}
+.note{font-size:15px;line-height:1.4;color:var(--mute)}
+/* звонок */
 .vid{position:relative;flex:none;height:42vh;background:#000}
 .vid #rv{width:100%;height:100%;object-fit:contain;background:#000;display:block}
-.vid #lv{position:absolute;right:10px;bottom:10px;width:28%;max-width:170px;border-radius:10px;border:2px solid #fff;background:#222}
-.ring{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;padding:24px;text-align:center}
+.vid #lv{position:absolute;right:12px;bottom:12px;width:28%;max-width:170px;border-radius:14px;border:2px solid rgba(255,255,255,.9);background:#222;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.ring{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:32px;padding:24px;text-align:center}
+.rava{width:112px;height:112px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:52px}
 .rwho{font-size:46px;font-weight:700;line-height:1.1}
-.ans{width:min(78vw,340px);height:min(78vw,340px);border-radius:50%;background:#11823b;border:0;color:#fff;font-size:46px;animation:pulse 1.2s infinite}
-@keyframes pulse{50%{transform:scale(1.06)}}
-.callb{font-size:20px}.callb.on{background:var(--bad);border-color:var(--bad);color:#fff}
-.rfoot{flex:none;border-top:2px solid var(--line);padding:10px 10px max(10px,env(safe-area-inset-bottom))}
-.rfoot button{display:block;width:100%;min-height:76px;font-size:26px;background:var(--ok);border-color:var(--ok);color:#fff}
-.rfoot button.on{background:var(--bad);border-color:var(--bad)}
-@media (prefers-reduced-motion:reduce){.msg{transition:none}.ans{animation:none}}
+.ans{width:min(70vw,300px);height:min(70vw,300px);border-radius:50%;background:var(--ok);color:#fff;font-size:42px;animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 45%,transparent)}70%{box-shadow:0 0 0 34px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes up{from{transform:translateY(28px);opacity:0}}
+@keyframes fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.msg{transition:none}.ans,.sheet,.panel{animation:none}button{transition:none}}
 </style>
 </head>
 <body data-page="say">
@@ -87,23 +115,23 @@ p.lead{color:var(--mute);margin:0 0 24px}
 <div id="app" class="hide">
   <div class="bar">
     <div class="st"><span class="dot" id="dot"></span><span id="stx">Подключаюсь…</span></div>
-    <button class="sayonly wide" id="bMinus" aria-label="Мельче">А−</button>
-    <button class="sayonly wide" id="bPlus" aria-label="Крупнее">А+</button>
-    <button class="sayonly wide" id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
-    <button class="sayonly hide" id="bGear" aria-label="Настройки">⚙</button>
+    <button class="sayonly nearonly" id="bMinus" aria-label="Мельче">А−</button>
+    <button class="sayonly nearonly" id="bPlus" aria-label="Крупнее">А+</button>
+    <button class="sayonly nearonly" id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
+    <button class="sayonly icon hide" id="bGear" aria-label="Настройки"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
     <button class="sayonly hide" id="bHome" aria-label="Выход">✕</button>
   </div>
   <div id="vid" class="vid hide"><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video></div>
-  <div id="shareBox" class="share hide"></div>
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
   <button id="down" class="hide">↓ Вниз</button>
-  <div id="ring" class="ring hide"><div class="rwho" id="rwho">Звонит внук</div><button id="bAns" class="ans">Ответить</button></div>
+  <div id="sheet" class="sheet hide"><div class="panel" role="dialog" aria-label="Настройки"><div class="shead"><b>Настройки</b><button id="bClose" class="icon" aria-label="Закрыть">✕</button></div><div id="shareBox"></div></div></div>
+  <div id="ring" class="ring hide"><div class="rava" aria-hidden="true">📞</div><div class="rwho" id="rwho">Звонит внук</div><button id="bAns" class="ans">Ответить</button></div>
   <div class="rfoot hide" id="rfoot"><button id="bBack">📞 Позвонить внуку</button></div>
   <div class="foot hide" id="foot">
     <button class="callb hide" id="bCall">📞 Позвонить деду</button>
     <button class="mic" id="bMic">🎤 Начать</button>
-    <input type="text" id="typed" placeholder="Или напишите текстом…" enterkeyhint="send">
-    <button id="bSend" class="pri">Отправить</button>
+    <input type="text" id="typed" placeholder="Написать текстом…" enterkeyhint="send">
+    <button id="bSend" class="pri" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </div>
 </div>
 
@@ -669,35 +697,50 @@ $('bCall').onclick = startCall;
 window.addEventListener('pagehide', () => { if(call.sid) csend({k:'bye', sid:call.sid}); });
 
 /* ---------- Режимы ---------- */
-// На телефоне (и в приложении) блок со ссылкой и настройками свёрнут под кнопку «⚙», чтобы не закрывать экран.
-const compact = !!window.SUBS_APP || Math.min(window.innerWidth, window.innerHeight) < 600;
-if(compact) document.body.dataset.compact = '1';
-let shareOpen = !compact;
-function shareVis(){ $('shareBox').classList.toggle('hide', mode!=='say' || call.state!=='idle' || !shareOpen); }
+// Ссылка для деда и все настройки живут в выдвижной панели: экран остаётся для текста и звонка.
+let shareOpen = false;
+function shareVis(){ if(call.state!=='idle') shareOpen = false; $('sheet').classList.toggle('hide', mode!=='say' || !shareOpen); }
 $('bGear').onclick = () => { shareOpen = !shareOpen; shareVis(); };
+$('bClose').onclick = () => { shareOpen = false; shareVis(); };
+$('sheet').addEventListener('click', e => { if(e.target===$('sheet')){ shareOpen = false; shareVis(); } });
+document.addEventListener('keydown', e => { if(e.key==='Escape' && shareOpen){ shareOpen = false; shareVis(); } });
 function link(r){ return location.origin + location.pathname.replace(/say\.html$/,'') + '#' + r; }
 function enter(m, r){
   mode = m; room = r; lines.clear(); peers.clear();
   $('home').classList.add('hide'); $('app').classList.remove('hide');
-  $('feed').innerHTML = '<div class="empty" id="empty">'+(m==='read' ? 'Ждём, когда собеседник начнёт говорить' : m==='near' ? 'Нажмите «Слушать» и положите телефон рядом с говорящим' : 'Нажмите «Начать» и говорите')+'</div>';
+  $('feed').innerHTML = '<div class="empty" id="empty">'+(m==='read' ? 'Ждём, когда собеседник начнёт говорить' : m==='near' ? 'Нажмите «Слушать» и положите телефон рядом с говорящим' : 'Нажмите «Позвонить деду» или «Начать» и говорите<small>Ссылка для деда и настройки — кнопка вверху справа</small>')+'</div>';
   $('foot').classList.toggle('hide', m==='read');
   $('rfoot').classList.toggle('hide', m!=='read' || !window.RTCPeerConnection); if(m==='read') backBtn();
   $('bCall').classList.toggle('hide', m!=='say' || !window.RTCPeerConnection);
   $('typed').classList.toggle('hide', m!=='say'); $('bSend').classList.toggle('hide', m!=='say');
-  $('shareBox').classList.add('hide'); $('bGear').classList.toggle('hide', !(m==='say' && compact));
+  shareOpen = false; $('sheet').classList.add('hide'); $('bGear').classList.toggle('hide', m!=='say'); document.body.dataset.mode = m;
   if(m==='read'){ store.set('lastRoom', r); bus(r); setTimeout(()=>send({k:'hello', id:Math.random().toString(36).slice(2), v:0}), 1500); wake(); }
   if(m==='say'){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
-    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div><div class="row" style="margin-top:8px">Сервер звонка: <span id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note" style="padding:0"></div></div><div class="row" style="margin-top:8px">Распознавание речи: <span id="sSt"></span><button id="bStt">Настроить</button></div><div class="row appoff" style="margin-top:8px"><button id="bPhone">Настройки для приложения на iPhone</button><span id="pMsg" class="note" style="padding:0"></span></div><div class="row appon hide" style="margin-top:8px"><button id="bReset">Сменить настройки приложения</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note" style="padding:0"></div></div>';
+    $('shareBox').innerHTML =
+      '<div class="sec"><h3>Ссылка для деда</h3><p>Отправьте её деду один раз. На телефоне он может добавить страницу на главный экран.</p><div class="linkbox">'+esc(url)+'</div><div class="row"><button id="bCopy">Скопировать</button><button id="bShare">Поделиться</button></div></div>'
+    + '<div class="sec"><h3>Экран</h3>'
+    +   '<div class="line"><span>Моё имя</span><input type="text" id="nameIn" value="'+esc(store.get('name','Внук'))+'" placeholder="Внук" maxlength="40" style="max-width:200px"></div>'
+    +   '<div class="line"><span>Шрифт у деда</span><span class="step"><button id="rMinus" aria-label="Мельче у деда">−</button><span id="rfv"></span><button id="rPlus" aria-label="Крупнее у деда">+</button></span></div>'
+    +   '<div class="line"><span>Шрифт у меня</span><span class="step"><button id="mMinus" aria-label="Мельче у меня">−</button><span id="mfv"></span><button id="mPlus" aria-label="Крупнее у меня">+</button></span></div>'
+    +   '<div class="line"><span>Тёмный фон</span><button id="mTheme"></button></div></div>'
+    + '<div class="sec"><h3>Сервер звонка</h3><div class="line"><span class="val" id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note"></div></div></div>'
+    + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div></div>'
+    + '<div class="sec appoff"><h3>Приложение на iPhone</h3><p>Перенесите эти настройки в приложение, чтобы телефон звонил, когда вам звонит дед.</p><button id="bPhone">Скопировать настройки для iPhone</button><div id="pMsg" class="note" style="margin-top:10px"></div></div>'
+    + '<div class="sec appon hide"><h3>Приложение</h3><button id="bReset">Сменить настройки приложения</button></div>';
     shareVis();
-    $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
+    $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите вручную'; } };
     $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
-    $('bName').onclick = () => { $('bName').outerHTML = '<input type="text" id="nameIn" value="'+esc(store.get('name',''))+'" placeholder="Например: Вова" style="max-width:240px">'; const i=$('nameIn'); i.focus(); i.onchange = () => { store.set('name', i.value.trim()||'Внук'); enter('say', room); }; };
+    $('nameIn').onchange = () => { const v = $('nameIn').value.trim().slice(0,40) || 'Внук'; store.set('name', v); $('nameIn').value = v; };
+    const mfs = d => { fs.v = Math.max(18, Math.min(80, fs.v + d)); store.set('fs', fs.v); applyFs(); $('mfv').textContent = fs.v+' px'; };
+    $('mMinus').onclick = () => mfs(-4); $('mPlus').onclick = () => mfs(4); mfs(0);
+    const thShow = () => { $('mTheme').textContent = store.get('theme','light')==='dark' ? 'Включён' : 'Выключен'; };
+    $('mTheme').onclick = () => { store.set('theme', store.get('theme','light')==='light' ? 'dark' : 'light'); applyTheme(); thShow(); }; thShow();
     const rfs = d => { const v = Math.max(18, Math.min(90, store.get('rfs.'+room, 40) + d)); store.set('rfs.'+room, v); $('rfv').textContent = v+' px'; if(d) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:v}); };
     $('rMinus').onclick = () => rfs(-4); $('rPlus').onclick = () => rfs(4); rfs(0);
-    const tShow = () => { const c = cleanTurn(store.get('turn', null)); $('tSt').textContent = c ? c.host : 'не задан (звонок только напрямую)'; return c; };
+    const tShow = () => { const c = cleanTurn(store.get('turn', null)); $('tSt').textContent = c ? c.host : 'Не задан, звонок только напрямую'; return c; };
     tShow();
     $('bTurn').onclick = () => { const c = tShow(); $('tBox').classList.toggle('hide'); $('tHost').value = c ? c.host : ''; $('tUser').value = c ? c.user : ''; $('tPass').value = c ? c.pass : ''; $('tMsg').textContent = ''; };
     $('tDel').onclick = () => { store.set('turn', null); sendTurn(); tShow(); $('tHost').value = $('tUser').value = $('tPass').value = ''; $('tMsg').textContent = 'Сервер убран. Звонок пойдёт только напрямую.'; };
@@ -710,7 +753,7 @@ function enter(m, r){
       try{ await navigator.clipboard.writeText(code); $('pMsg').textContent = 'Скопировано. Вставьте в приложение на iPhone. Это как пароль: никому не пересылайте.'; }
       catch(e){ $('pMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; }
     };
-    const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'через ИИ ('+c.host+')' : 'встроенное в Chrome'; return c; };
+    const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'Через ИИ: '+c.host : 'Встроенное в Chrome'; return c; };
     sShow();
     $('bStt').onclick = () => { const c = sShow(); $('sBox').classList.toggle('hide'); $('sHost').value = c ? c.host : ''; $('sTok').value = c ? c.tok : ''; $('sMsg').textContent = ''; };
     const sApply = msg => { sShow(); $('sMsg').textContent = msg; sendTurn(); regDevice(); if(rec.on){ stopRec(); startRec(); } };
