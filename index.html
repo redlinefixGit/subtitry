@@ -376,23 +376,35 @@ function cleanStt(c){
 }
 const sttCfg = () => cleanStt(store.get('stt', null));
 const sttUrl = c => (/^(localhost|127\.0\.0\.1)(:|$)/.test(c.host) ? 'ws://' : 'wss://') + c.host + '/stt';
-const ai = {on:false, ws:null, ready:false, ctx:null, src:null, node:null, own:null, items:new Map(), quiet:0, voiced:false, wait:1000, rt:null, gen:0};
-const WORKLET = URL.createObjectURL(new Blob([`
-class Pcm extends AudioWorkletProcessor{
-  constructor(){ super(); this.n=0; this.e=0; this.b=new Int16Array(2400); }
-  process(inp){
-    const c = inp[0] && inp[0][0];
-    if(c) for(let i=0;i<c.length;i++){
-      const v = Math.max(-1, Math.min(1, c[i]));
-      this.b[this.n++] = v*32767; this.e += v*v;
-      if(this.n===2400){ const o=this.b.slice(0); this.port.postMessage({pcm:o.buffer, rms:Math.sqrt(this.e/2400)}, [o.buffer]); this.n=0; this.e=0; }
+const ai = {on:false, ws:null, ready:false, ctx:null, src:null, node:null, sink:null, own:null, items:new Map(), quiet:0, voiced:false, wait:1000, rt:null, gen:0, hintT:null,
+  dbg:{ctx:'—', rate:0, via:'—', chunks:0, sent:0, ws:'—', err:''}};
+// Приведение к 24 кГц моно PCM16 порциями по 100 мс. Один и тот же код работает и в AudioWorklet,
+// и в запасном ScriptProcessor: частоту устройства (44,1 или 48 кГц) не навязываем, Safari этого не любит.
+const PCM_CORE = `
+function makePcm(rate, emit){
+  const step = rate/24000; let pos = 0, n = 0, e = 0, last = 0; const out = new Int16Array(2400);
+  return function(c){
+    for(; pos < c.length; pos += step){
+      const i = Math.floor(pos), f = pos - i, a = i>0 ? c[i-1] : last, b = c[i];
+      const v = Math.max(-1, Math.min(1, i===0 && f===0 ? b : a + (b-a)*f));
+      out[n++] = v*32767; e += v*v;
+      if(n===2400){ const o = out.slice(0); emit(o.buffer, Math.sqrt(e/2400)); n = 0; e = 0; }
     }
-    return true;
-  }
+    pos -= c.length; last = c[c.length-1];
+  };
+}`;
+const makePcm = new Function(PCM_CORE + '; return makePcm;')();
+const WORKLET = URL.createObjectURL(new Blob([PCM_CORE + `
+class Pcm extends AudioWorkletProcessor{
+  constructor(){ super(); this.push = makePcm(sampleRate, (buf, rms) => this.port.postMessage({pcm:buf, rms}, [buf])); }
+  process(inp){ const c = inp[0] && inp[0][0]; if(c && c.length) this.push(c); return true; }
 }
 registerProcessor('pcm', Pcm);`], {type:'text/javascript'}));
+function aiResume(){ if(ai.ctx && ai.ctx.state!=='running') ai.ctx.resume().catch(()=>{}); }
+['touchend','click','keydown'].forEach(ev => document.addEventListener(ev, aiResume, {passive:true}));
+document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible') aiResume(); });
 async function aiStart(){
-  const g = ++ai.gen; ai.on = true;
+  const g = ++ai.gen; ai.on = true; Object.assign(ai.dbg, {chunks:0, sent:0, err:'', ws:'—', via:'—', ctx:'—'});
   try{
     let tr = call.stream && call.state==='live' ? call.stream.getAudioTracks()[0] : null;
     if(!tr){
@@ -400,17 +412,38 @@ async function aiStart(){
       if(g!==ai.gen){ own.getTracks().forEach(t => t.stop()); return; }
       ai.own = own; tr = own.getAudioTracks()[0];
     }
-    const ctx = ai.ctx = new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});
-    await ctx.audioWorklet.addModule(WORKLET);
-    if(g!==ai.gen) return;
+    const ctx = ai.ctx = new (window.AudioContext||window.webkitAudioContext)();
+    ai.dbg.rate = ctx.sampleRate; ai.dbg.ctx = ctx.state;
+    ctx.onstatechange = () => { ai.dbg.ctx = ctx.state; };
     ai.src = ctx.createMediaStreamSource(new MediaStream([tr]));
-    ai.node = new AudioWorkletNode(ctx, 'pcm', {numberOfInputs:1, numberOfOutputs:0});
-    ai.node.port.onmessage = e => aiChunk(e.data);
-    ai.src.connect(ai.node);
-    if(ctx.state==='suspended') ctx.resume().catch(()=>{});
+    // Узел обязательно доводим до выхода (через нулевую громкость): иначе Safari его не обрабатывает.
+    const sink = ai.sink = ctx.createGain(); sink.gain.value = 0; sink.connect(ctx.destination);
+    let node = null;
+    if(ctx.audioWorklet && window.AudioWorkletNode){
+      try{
+        await ctx.audioWorklet.addModule(WORKLET);
+        if(g!==ai.gen) return;
+        node = new AudioWorkletNode(ctx, 'pcm', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1]});
+        node.port.onmessage = e => aiChunk(e.data);
+        ai.dbg.via = 'worklet';
+      }catch(e){ node = null; ai.dbg.err = 'worklet: ' + (e && e.message || e); }
+    }
+    if(!node){
+      node = ctx.createScriptProcessor(4096, 1, 1);
+      const push = makePcm(ctx.sampleRate, (buf, rms) => aiChunk({pcm:buf, rms}));
+      node.onaudioprocess = e => push(e.inputBuffer.getChannelData(0));
+      ai.dbg.via = 'script';
+    }
+    ai.node = node;
+    ai.src.connect(node); node.connect(sink);
+    aiResume();
+    // Если звук так и не пошёл (iOS ждёт касания экрана), подсказываем.
+    clearTimeout(ai.hintT);
+    ai.hintT = setTimeout(() => { if(g===ai.gen && ai.on && !ai.dbg.chunks) $('stx').textContent = 'Коснитесь экрана, чтобы пошли субтитры'; }, 2500);
     aiOpen(g);
   }catch(e){
     if(g!==ai.gen) return;
+    ai.dbg.err = String(e && (e.name+': '+e.message) || e);
     rec.on = false; stopRec();
     $('stx').textContent = e && e.name==='NotAllowedError' ? 'Нет доступа к микрофону. Разрешите его в настройках браузера.' : 'Не удалось включить распознавание через ИИ';
   }
@@ -418,19 +451,19 @@ async function aiStart(){
 function aiOpen(g){
   const c = sttCfg(); if(!c || g!==ai.gen) return;
   let ws; try{ ws = new WebSocket(sttUrl(c)); }catch(e){ return aiRetry(g); }
-  ai.ws = ws; ws.binaryType = 'arraybuffer'; ai.ready = false;
+  ai.ws = ws; ws.binaryType = 'arraybuffer'; ai.ready = false; ai.dbg.ws = 'соединяюсь';
   ws.onopen = () => ws.send(JSON.stringify({type:'auth', token:c.tok, lang:'ru'}));
   ws.onmessage = e => {
     if(g!==ai.gen) return;
     let m; try{ m = JSON.parse(e.data); }catch(x){ return; }
-    if(m.t==='ready'){ ai.ready = true; ai.wait = 1000; showState(); }
+    if(m.t==='ready'){ ai.ready = true; ai.wait = 1000; ai.dbg.ws = 'готов'; showState(); }
     else if(m.t==='delta') aiText(m.id, m.text, false);
     else if(m.t==='final') aiText(m.id, '', true);
-    else if(m.t==='error') $('stx').textContent = 'Распознавание: ' + m.msg;
+    else if(m.t==='error'){ ai.dbg.err = m.msg; $('stx').textContent = 'Распознавание: ' + m.msg; }
   };
   ws.onclose = e => {
     if(g!==ai.gen) return;
-    ai.ready = false; aiFlushAll();
+    ai.ready = false; aiFlushAll(); ai.dbg.ws = 'закрыт ('+e.code+')';
     if(e.code===4001){ rec.on = false; stopRec(); $('stx').textContent = 'Сервер распознавания не принял ключ доступа'; return; }
     if(e.code===4003) $('stx').textContent = 'Сервер распознавания занят, пробую снова';
     else $('stx').textContent = 'Нет связи с сервером распознавания, пробую снова';
@@ -440,8 +473,9 @@ function aiOpen(g){
 }
 function aiRetry(g){ clearTimeout(ai.rt); ai.rt = setTimeout(() => { if(g===ai.gen && rec.on) aiOpen(g); }, ai.wait); ai.wait = Math.min(ai.wait*2, 15000); }
 function aiChunk(d){
+  if(!ai.dbg.chunks++ && $('stx').textContent==='Коснитесь экрана, чтобы пошли субтитры') showState();
   if(!ai.ready || !ai.ws || ai.ws.readyState!==1) return;
-  ai.ws.send(d.pcm);
+  ai.ws.send(d.pcm); ai.dbg.sent++;
   // пауза в речи закрывает фразу: сервис отдаёт её окончательный вариант
   if(d.rms < 0.012) ai.quiet += 100; else { ai.quiet = 0; ai.voiced = true; }
   if(ai.voiced && ai.quiet >= 700){ ai.voiced = false; ai.quiet = 0; ai.ws.send(JSON.stringify({type:'commit'})); }
@@ -460,10 +494,12 @@ function aiStop(){
   if(!ai.on) return;
   ai.gen++; ai.on = false; ai.ready = false; clearTimeout(ai.rt);
   if(ai.ws){ ai.ws.onclose = null; try{ ai.ws.close(); }catch(e){} ai.ws = null; }
+  clearTimeout(ai.hintT);
   try{ ai.src && ai.src.disconnect(); }catch(e){}
+  try{ ai.node && ai.node.disconnect(); }catch(e){}
   try{ ai.ctx && ai.ctx.close(); }catch(e){}
   if(ai.own) ai.own.getTracks().forEach(t => t.stop());
-  ai.src = ai.node = ai.ctx = ai.own = null; ai.quiet = 0; ai.voiced = false;
+  ai.src = ai.node = ai.sink = ai.ctx = ai.own = null; ai.quiet = 0; ai.voiced = false;
   aiFlushAll();
 }
 
@@ -727,7 +763,7 @@ function enter(m, r){
     +   '<div class="line"><span>Шрифт у меня</span><span class="step"><button id="mMinus" aria-label="Мельче у меня">−</button><span id="mfv"></span><button id="mPlus" aria-label="Крупнее у меня">+</button></span></div>'
     +   '<div class="line"><span>Тёмный фон</span><button id="mTheme"></button></div></div>'
     + '<div class="sec"><h3>Сервер звонка</h3><div class="line"><span class="val" id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note"></div></div></div>'
-    + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div></div>'
+    + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div><div id="sDbg" class="note" style="margin-top:8px"></div></div>'
     + '<div class="sec appoff"><h3>Приложение на iPhone</h3><p>Перенесите эти настройки в приложение, чтобы телефон звонил, когда вам звонит дед.</p><button id="bPhone">Скопировать настройки для iPhone</button><div id="pMsg" class="note" style="margin-top:10px"></div></div>'
     + '<div class="sec appon hide"><h3>Приложение</h3><button id="bReset">Сменить настройки приложения</button></div>';
     shareVis();
@@ -753,6 +789,12 @@ function enter(m, r){
       try{ await navigator.clipboard.writeText(code); $('pMsg').textContent = 'Скопировано. Вставьте в приложение на iPhone. Это как пароль: никому не пересылайте.'; }
       catch(e){ $('pMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; }
     };
+    clearInterval(enter.dbgT);
+    enter.dbgT = setInterval(() => {
+      if(!shareOpen || !$('sDbg')) return;
+      const d = ai.dbg;
+      $('sDbg').textContent = sttCfg() ? 'Состояние: ' + (ai.on ? 'включено' : 'выключено') + ' · звук: ' + d.ctx + ', ' + d.rate + ' Гц, ' + d.via + ' · порций: ' + d.chunks + ', отправлено: ' + d.sent + ' · сервер: ' + d.ws + (d.err ? ' · ошибка: ' + d.err : '') : '';
+    }, 700);
     const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'Через ИИ: '+c.host : 'Встроенное в Chrome'; return c; };
     sShow();
     $('bStt').onclick = () => { const c = sShow(); $('sBox').classList.toggle('hide'); $('sHost').value = c ? c.host : ''; $('sTok').value = c ? c.tok : ''; $('sMsg').textContent = ''; };
