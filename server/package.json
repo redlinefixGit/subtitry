@@ -1,0 +1,8 @@
+{
+  "name": "subtitry-server",
+  "private": true,
+  "type": "module",
+  "description": "Сервер «Субтитров»: живое распознавание речи (прокси к OpenAI Realtime)",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "ws": "^8.18.0" }
+}

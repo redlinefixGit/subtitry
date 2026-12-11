@@ -284,18 +284,26 @@ function emit(text, fin){
   if(fin) rec.cur = null;
 }
 function startRec(){
-  if(!SR){ $('stx').textContent='Этот браузер не умеет распознавать речь. Откройте в Chrome.'; return; }
+  const useAi = mode==='say' && !!sttCfg();
+  if(!useAi && !SR){ $('stx').textContent='Этот браузер не умеет распознавать речь. Откройте в Chrome или включите распознавание через ИИ.'; return; }
   rec.on = true; $('bMic').classList.add('on'); $('bMic').textContent = mode==='near' ? '⏸ Я говорю' : '■ Стоп';
-  loop(); wake(); showState();
+  if(useAi) aiStart(); else loop();
+  wake(); showState();
+}
+// Перезапуск распознавания, когда меняется источник звука (начался или закончился звонок).
+function recRestart(){
+  if(ai.on){ aiStop(); if(rec.on) aiStart(); }
+  else { try{ rec.r && rec.r.abort(); }catch(e){} }
 }
 function stopRec(){
   rec.on = false; $('bMic').classList.remove('on'); $('bMic').textContent = mode==='near' ? '▶ Слушать' : '🎤 Начать';
   try{ rec.r && rec.r.abort(); }catch(e){}
+  aiStop();
   if(rec.cur){ const t=lines.get(rec.cur); if(t) emit(t.text, true); }
   showState();
 }
 function loop(){
-  if(!rec.on) return;
+  if(!rec.on || ai.on) return;
   const r = new SR(); rec.r = r;
   r.lang = 'ru-RU'; r.interimResults = true; r.continuous = !android; r.maxAlternatives = 1;
   r.onresult = e => {
@@ -315,6 +323,110 @@ function loop(){
 let lock=null;
 async function wake(){ try{ if('wakeLock' in navigator && !lock){ lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null); } }catch(e){} }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && mode) wake(); });
+
+/* ---------- Распознавание через ИИ (свой сервер, см. server/) ----------
+   Звук микрофона идёт на сервер внука, тот пересылает его в сервис распознавания и
+   возвращает слова по мере речи. Работает в любом браузере, не только в Chrome.
+   Адрес и ключ доступа хранятся только в этом браузере. */
+function cleanStt(c){
+  if(!c) return null;
+  const host = String(c.host||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/[\/?#].*$/,'');
+  if(!/^[a-z0-9.-]{3,100}(:\d{2,5})?$/.test(host)) return null;
+  const tok = String(c.tok||'').trim().slice(0,200);
+  return tok ? {host, tok} : null;
+}
+const sttCfg = () => cleanStt(store.get('stt', null));
+const sttUrl = c => (/^(localhost|127\.0\.0\.1)(:|$)/.test(c.host) ? 'ws://' : 'wss://') + c.host + '/stt';
+const ai = {on:false, ws:null, ready:false, ctx:null, src:null, node:null, own:null, items:new Map(), quiet:0, voiced:false, wait:1000, rt:null, gen:0};
+const WORKLET = URL.createObjectURL(new Blob([`
+class Pcm extends AudioWorkletProcessor{
+  constructor(){ super(); this.n=0; this.e=0; this.b=new Int16Array(2400); }
+  process(inp){
+    const c = inp[0] && inp[0][0];
+    if(c) for(let i=0;i<c.length;i++){
+      const v = Math.max(-1, Math.min(1, c[i]));
+      this.b[this.n++] = v*32767; this.e += v*v;
+      if(this.n===2400){ const o=this.b.slice(0); this.port.postMessage({pcm:o.buffer, rms:Math.sqrt(this.e/2400)}, [o.buffer]); this.n=0; this.e=0; }
+    }
+    return true;
+  }
+}
+registerProcessor('pcm', Pcm);`], {type:'text/javascript'}));
+async function aiStart(){
+  const g = ++ai.gen; ai.on = true;
+  try{
+    let tr = call.stream && call.state==='live' ? call.stream.getAudioTracks()[0] : null;
+    if(!tr){
+      const own = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+      if(g!==ai.gen){ own.getTracks().forEach(t => t.stop()); return; }
+      ai.own = own; tr = own.getAudioTracks()[0];
+    }
+    const ctx = ai.ctx = new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});
+    await ctx.audioWorklet.addModule(WORKLET);
+    if(g!==ai.gen) return;
+    ai.src = ctx.createMediaStreamSource(new MediaStream([tr]));
+    ai.node = new AudioWorkletNode(ctx, 'pcm', {numberOfInputs:1, numberOfOutputs:0});
+    ai.node.port.onmessage = e => aiChunk(e.data);
+    ai.src.connect(ai.node);
+    if(ctx.state==='suspended') ctx.resume().catch(()=>{});
+    aiOpen(g);
+  }catch(e){
+    if(g!==ai.gen) return;
+    rec.on = false; stopRec();
+    $('stx').textContent = e && e.name==='NotAllowedError' ? 'Нет доступа к микрофону. Разрешите его в настройках браузера.' : 'Не удалось включить распознавание через ИИ';
+  }
+}
+function aiOpen(g){
+  const c = sttCfg(); if(!c || g!==ai.gen) return;
+  let ws; try{ ws = new WebSocket(sttUrl(c)); }catch(e){ return aiRetry(g); }
+  ai.ws = ws; ws.binaryType = 'arraybuffer'; ai.ready = false;
+  ws.onopen = () => ws.send(JSON.stringify({type:'auth', token:c.tok, lang:'ru'}));
+  ws.onmessage = e => {
+    if(g!==ai.gen) return;
+    let m; try{ m = JSON.parse(e.data); }catch(x){ return; }
+    if(m.t==='ready'){ ai.ready = true; ai.wait = 1000; showState(); }
+    else if(m.t==='delta') aiText(m.id, m.text, false);
+    else if(m.t==='final') aiText(m.id, '', true);
+    else if(m.t==='error') $('stx').textContent = 'Распознавание: ' + m.msg;
+  };
+  ws.onclose = e => {
+    if(g!==ai.gen) return;
+    ai.ready = false; aiFlushAll();
+    if(e.code===4001){ rec.on = false; stopRec(); $('stx').textContent = 'Сервер распознавания не принял ключ доступа'; return; }
+    if(e.code===4003) $('stx').textContent = 'Сервер распознавания занят, пробую снова';
+    else $('stx').textContent = 'Нет связи с сервером распознавания, пробую снова';
+    aiRetry(g);
+  };
+  ws.onerror = () => { try{ ws.close(); }catch(e){} };
+}
+function aiRetry(g){ clearTimeout(ai.rt); ai.rt = setTimeout(() => { if(g===ai.gen && rec.on) aiOpen(g); }, ai.wait); ai.wait = Math.min(ai.wait*2, 15000); }
+function aiChunk(d){
+  if(!ai.ready || !ai.ws || ai.ws.readyState!==1) return;
+  ai.ws.send(d.pcm);
+  // пауза в речи закрывает фразу: сервис отдаёт её окончательный вариант
+  if(d.rms < 0.012) ai.quiet += 100; else { ai.quiet = 0; ai.voiced = true; }
+  if(ai.voiced && ai.quiet >= 700){ ai.voiced = false; ai.quiet = 0; ai.ws.send(JSON.stringify({type:'commit'})); }
+}
+// Слова приходят по одному. Законченные предложения показываем отдельными строками.
+function aiText(id, add, end){
+  let it = ai.items.get(id); if(!it){ if(end) return; it = {buf:''}; ai.items.set(id, it); }
+  it.buf += add;
+  for(;;){ const m = it.buf.match(/^([\s\S]*?[.!?…]+)\s+(?=\S)/); if(!m) break; emit(m[1].trim(), true); it.buf = it.buf.slice(m[0].length); }
+  const rest = it.buf.trim();
+  if(end){ if(rest) emit(rest, true); ai.items.delete(id); }
+  else if(rest) emit(rest, false);
+}
+function aiFlushAll(){ [...ai.items.keys()].forEach(id => aiText(id, '', true)); }
+function aiStop(){
+  if(!ai.on) return;
+  ai.gen++; ai.on = false; ai.ready = false; clearTimeout(ai.rt);
+  if(ai.ws){ ai.ws.onclose = null; try{ ai.ws.close(); }catch(e){} ai.ws = null; }
+  try{ ai.src && ai.src.disconnect(); }catch(e){}
+  try{ ai.ctx && ai.ctx.close(); }catch(e){}
+  if(ai.own) ai.own.getTracks().forEach(t => t.stop());
+  ai.src = ai.node = ai.ctx = ai.own = null; ai.quiet = 0; ai.voiced = false;
+  aiFlushAll();
+}
 
 /* ---------- Звонок (WebRTC, сигналы через тот же канал) ---------- */
 const STUN = [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}];
@@ -390,7 +502,7 @@ function setCall(st){
   if(mode==='say'){
     $('bCall').classList.toggle('on', st!=='idle'); $('bCall').textContent = st==='idle' ? '📞 Позвонить деду' : '✕ Завершить';
     $('shareBox').classList.toggle('hide', st!=='idle');
-    if(st==='live' && was!=='live'){ if(rec.on){ try{ rec.r && rec.r.abort(); }catch(e){} } else { call.auto=true; startRec(); } }
+    if(st==='live' && was!=='live'){ if(rec.on) recRestart(); else { call.auto=true; startRec(); } }
   }
   if(stick) $('feed').scrollTop = $('feed').scrollHeight;
   showState();
@@ -403,7 +515,7 @@ function hangup(notify, msg){
   $('rv').srcObject = null; $('lv').srcObject = null;
   call.pc = null; call.stream = null; call.sid = null; call.via = '';
   if(mode==='say' && call.auto){ call.auto=false; stopRec(); }
-  else if(mode==='say' && rec.on){ try{ rec.r && rec.r.abort(); }catch(e){} }
+  else if(mode==='say' && rec.on) recRestart();
   setCall('idle');
   if(msg){ $('stx').textContent = msg; setTimeout(showState, 5000); }
 }
@@ -472,7 +584,7 @@ function enter(m, r){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
-    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div><div class="row" style="margin-top:8px">Сервер звонка: <span id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note" style="padding:0"></div></div>';
+    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div><div class="row" style="margin-top:8px">Сервер звонка: <span id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note" style="padding:0"></div></div><div class="row" style="margin-top:8px">Распознавание речи: <span id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note" style="padding:0"></div></div>';
     $('shareBox').classList.remove('hide');
     $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
     $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
@@ -483,6 +595,16 @@ function enter(m, r){
     tShow();
     $('bTurn').onclick = () => { const c = tShow(); $('tBox').classList.toggle('hide'); $('tHost').value = c ? c.host : ''; $('tUser').value = c ? c.user : ''; $('tPass').value = c ? c.pass : ''; $('tMsg').textContent = ''; };
     $('tDel').onclick = () => { store.set('turn', null); sendTurn(); tShow(); $('tHost').value = $('tUser').value = $('tPass').value = ''; $('tMsg').textContent = 'Сервер убран. Звонок пойдёт только напрямую.'; };
+    const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'через ИИ ('+c.host+')' : 'встроенное в Chrome'; return c; };
+    sShow();
+    $('bStt').onclick = () => { const c = sShow(); $('sBox').classList.toggle('hide'); $('sHost').value = c ? c.host : ''; $('sTok').value = c ? c.tok : ''; $('sMsg').textContent = ''; };
+    const sApply = msg => { sShow(); $('sMsg').textContent = msg; if(rec.on){ stopRec(); startRec(); } };
+    $('sDel').onclick = () => { store.set('stt', null); $('sHost').value = $('sTok').value = ''; sApply('Распознаёт сам браузер (нужен Chrome).'); };
+    $('sSave').onclick = () => {
+      const c = cleanStt({host:$('sHost').value, tok:$('sTok').value});
+      if(!c){ $('sMsg').textContent = 'Заполните адрес сервера и ключ доступа.'; return; }
+      store.set('stt', c); sApply('Сохранено. Нажмите «Начать» и скажите пару фраз для проверки.');
+    };
     $('tSave').onclick = async () => {
       const c = cleanTurn({host:$('tHost').value, user:$('tUser').value, pass:$('tPass').value});
       if(!c || !c.user || !c.pass){ $('tMsg').textContent = 'Заполните адрес, логин и пароль.'; return; }
@@ -518,7 +640,7 @@ const qr = (location.hash.slice(1)||'').replace(/[^0-9a-f]/gi,'').toLowerCase();
 if(PAGE==='say'){
   if(q.get('m')==='near') enter('near', null);
   else enter('say', store.get('myRoom', null) || newRoom());
-  if(!SR) $('stx').textContent = 'Тут нет распознавания речи. Откройте в Google Chrome.';
+  if(!SR && !sttCfg()) $('stx').textContent = 'Тут нет встроенного распознавания речи. Откройте в Google Chrome или включите распознавание через ИИ.';
 } else {
   const r = qr || store.get('lastRoom', null);
   if(r) enter('read', r); else $('home').classList.remove('hide');
