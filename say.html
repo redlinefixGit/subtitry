@@ -67,6 +67,9 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .ans{width:min(78vw,340px);height:min(78vw,340px);border-radius:50%;background:#11823b;border:0;color:#fff;font-size:46px;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{transform:scale(1.06)}}
 .callb{font-size:20px}.callb.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.rfoot{flex:none;border-top:2px solid var(--line);padding:10px 10px max(10px,env(safe-area-inset-bottom))}
+.rfoot button{display:block;width:100%;min-height:76px;font-size:26px;background:var(--ok);border-color:var(--ok);color:#fff}
+.rfoot button.on{background:var(--bad);border-color:var(--bad)}
 @media (prefers-reduced-motion:reduce){.msg{transition:none}.ans{animation:none}}
 </style>
 </head>
@@ -92,6 +95,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
   <button id="down" class="hide">↓ Вниз</button>
   <div id="ring" class="ring hide"><div class="rwho" id="rwho">Звонит внук</div><button id="bAns" class="ans">Ответить</button></div>
+  <div class="rfoot hide" id="rfoot"><button id="bBack">📞 Позвонить внуку</button></div>
   <div class="foot hide" id="foot">
     <button class="callb hide" id="bCall">📞 Позвонить деду</button>
     <button class="mic" id="bMic">🎤 Начать</button>
@@ -159,18 +163,19 @@ let links = [];
 const seen = new Set();
 /* Шифрование комнаты: ключ из ссылки не уходит на брокеры. Имя темы — хеш ключа,
    содержимое — AES-GCM. Брокер и посторонние видят только случайные байты. */
-let KEY = null, outQ = Promise.resolve(), inQ = Promise.resolve();
+let KEY = null, RING = null, outQ = Promise.resolve(), inQ = Promise.resolve();
 async function roomKeys(r){
   const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
   const topic = [...(await h('subs-topic:'+r))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
   const key = await crypto.subtle.importKey('raw', await h('subs-key:'+r), 'AES-GCM', false, ['encrypt','decrypt']);
-  return {topic:'vee-subtitles/v2/'+topic, key};
+  const ring = [...(await h('subs-ring:'+r))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
+  return {topic:'vee-subtitles/v2/'+topic, key, ring};
 }
 function bus(r){
-  links.forEach(l => l.close()); links = []; KEY = null;
+  links.forEach(l => l.close()); links = []; KEY = null; RING = null;
   roomKeys(r).then(k => {
     if(room!==r || links.length) return;
-    KEY = k.key;
+    KEY = k.key; RING = k.ring; regDevice();
     links = BROKERS.map(u => new Link(u, k.topic, onRaw, showState));
   }).catch(() => { $('stx').textContent = 'Этот браузер не поддерживает шифрование. Откройте в Chrome.'; });
 }
@@ -249,7 +254,9 @@ function onWire(m){
     sendTurn();
     peers.add(m.from); showState();
   }
-  else if(m.k==='turn' && mode==='read') store.set('turn', cleanTurn(m.cfg));
+  else if(m.k==='turn' && mode==='read'){ store.set('turn', cleanTurn(m.cfg)); store.set('srv', cleanHost(m.srv)); }
+  else if(m.k==='want' && mode==='say') onWant(m);
+  else if(m.k==='unwant' && mode==='say') hideIncoming();
   else if(m.k==='ring'||m.k==='ans'||m.k==='sdp'||m.k==='bye') onCall(m);
   else if(m.k==='fs' && mode==='read'){ fs.v = Math.max(18, Math.min(90, +m.px||40)); store.set('fs', fs.v); applyFs(); }
   else if(m.k==='sync' && mode==='read') (m.lines||[]).forEach(x => { if(!lines.has(x.id)) upsert({...x, fin:true}); });
@@ -261,6 +268,7 @@ function showState(){
   $('dot').classList.toggle('on', mode==='near' ? !!rec.on : on);
   if(mode==='near'){ $('stx').textContent = rec.on ? 'Слушаю вокруг' : 'Пауза'; return; }
   if(!on){ $('stx').textContent = 'Нет связи… пробую снова'; return; }
+  if(out.on && call.state==='idle'){ $('stx').textContent = 'Звоню внуку…'; return; }
   const cs = {ringing: mode==='say' ? 'Звоню деду…' : 'Звонок', connecting:'Соединяю…', live:'Идёт разговор' + (mode==='say' && call.via ? ' ('+call.via+')' : '')}[call.state];
   if(cs){ $('stx').textContent = cs; return; }
   if(mode==='read') $('stx').textContent = peers.size ? 'На связи' : 'Жду собеседника';
@@ -448,7 +456,8 @@ function turnServers(c, tlsOnly, plainOnly){
 const iceServers = () => STUN.concat(window.TURN||[], turnServers(cleanTurn(store.get('turn', null))));
 const call = {pc:null, sid:null, stream:null, state:'idle', ringT:null, tmo:null, lastRing:0, auto:false, via:''};
 const rid = () => Math.random().toString(36).slice(2,10);
-function sendTurn(){ send({k:'turn', id:rid(), v:0, cfg:cleanTurn(store.get('turn', null))}); }
+function cleanHost(h){ h = String(h||'').trim().toLowerCase(); return /^[a-z0-9.-]{3,100}(:\d{2,5})?$/.test(h) ? h : null; }
+function sendTurn(){ const c = sttCfg(); send({k:'turn', id:rid(), v:0, cfg:cleanTurn(store.get('turn', null)), srv: c ? c.host : null}); }
 // Проверка сервера: собираем кандидатов только через релей и смотрим, выдал ли он адрес.
 async function relayOk(servers){
   let pc;
@@ -504,6 +513,8 @@ function setCall(st){
     $('shareBox').classList.toggle('hide', st!=='idle');
     if(st==='live' && was!=='live'){ if(rec.on) recRestart(); else { call.auto=true; startRec(); } }
   }
+  if(mode==='read') backBtn();
+  toApp({t:'call', state:st});
   if(stick) $('feed').scrollTop = $('feed').scrollHeight;
   showState();
 }
@@ -521,7 +532,8 @@ function hangup(notify, msg){
 }
 async function startCall(){
   if(call.state!=='idle') return hangup(true);
-  try{ call.stream = await getMedia(); }catch(e){ $('stx').textContent = 'Нет доступа к камере и микрофону'; return; }
+  hideIncoming();
+  try{ call.stream = await getMedia(); }catch(e){ $('stx').textContent = 'Нет доступа к камере и микрофону'; toApp({t:'call', state:'idle', why:'media'}); return; }
   $('lv').srcObject = call.stream; call.sid = rid(); setCall('ringing'); sendTurn();
   const ring = () => csend({k:'ring', sid:call.sid, who:store.get('name','Внук')});
   ring(); call.ringT = setInterval(ring, 2000);
@@ -537,7 +549,10 @@ async function answer(){
 async function onCall(m){
   if(mode==='read'){
     if(m.k==='ring'){
-      if(call.state==='idle'){ call.sid = m.sid; $('rwho').textContent = 'Звонит ' + (m.who||'внук'); setCall('ringing'); }
+      if(call.state==='idle'){
+        call.sid = m.sid; $('rwho').textContent = 'Звонит ' + (m.who||'внук'); setCall('ringing');
+        if(out.on){ wantStop(); answer(); return; }   // дед сам звонил: отвечаем без кнопки
+      }
       if(call.sid===m.sid && call.state==='ringing'){
         call.lastRing = Date.now(); try{ navigator.vibrate && navigator.vibrate([500,200,500]); }catch(e){}
         clearTimeout(call.tmo); call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(false); }, 7000);
@@ -565,7 +580,72 @@ async function onCall(m){
     } else if(m.k==='bye') hangup(false, 'Дед завершил звонок');
   }
 }
-$('bAns').onclick = answer;
+/* ---------- Дед звонит внуку ----------
+   Страница деда раз в две секунды говорит «хочу поговорить» и просит сервер разбудить iPhone внука.
+   Внук отвечает (в приложении или на открытой странице), и дальше идёт обычный звонок от внука,
+   на который страница деда отвечает сама. */
+const out = {on:false, t:null, tmo:null};
+function backBtn(){
+  const b = $('bBack'); const busy = call.state!=='idle' || out.on;
+  b.classList.toggle('on', busy);
+  b.textContent = call.state==='connecting' || call.state==='live' ? '✕ Завершить' : out.on ? '✕ Отменить звонок' : '📞 Позвонить внуку';
+}
+function wantStart(){
+  out.on = true;
+  const say = () => csend({k:'want', who:'Дед'});
+  say(); out.t = setInterval(say, 2000);
+  out.tmo = setTimeout(() => wantStop('Внук не ответил'), 60000);
+  const srv = cleanHost(store.get('srv', null));
+  if(srv && RING) fetch('https://'+srv+'/call/ring', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, who:'Дед'})}).catch(()=>{});
+  backBtn(); showState(); wake();
+}
+function wantStop(msg){
+  if(!out.on) return;
+  out.on = false; clearInterval(out.t); clearTimeout(out.tmo);
+  if(msg){ csend({k:'unwant'}); $('stx').textContent = msg; setTimeout(showState, 5000); }
+  backBtn(); if(!msg) showState();
+}
+$('bBack').onclick = () => {
+  if(call.state==='connecting' || call.state==='live') hangup(true, 'Звонок завершён');
+  else if(out.on) wantStop('Звонок отменён');
+  else if(call.state==='idle') wantStart();
+};
+// Сторона внука: показываем «Звонит дед», пока дед повторяет просьбу.
+const inc = {last:0, t:null, title:document.title};
+function onWant(m){
+  inc.last = Date.now();
+  if(call.state!=='idle') return;
+  if(app.answer){ app.answer = false; clearTimeout(app.goneT); startCall(); return; }
+  $('rwho').textContent = 'Звонит ' + String(m.who||'дед').slice(0,40).toLowerCase();
+  $('ring').classList.remove('hide'); document.title = '📞 Дед звонит';
+  if(!inc.t) inc.t = setInterval(() => { if(Date.now()-inc.last > 6000) hideIncoming(); }, 1000);
+}
+function hideIncoming(){
+  clearInterval(inc.t); inc.t = null; document.title = inc.title;
+  if(mode==='say') $('ring').classList.add('hide');
+}
+/* ---------- Связь с приложением на iPhone ----------
+   Приложение — оболочка вокруг этой страницы. Оно сообщает адрес для вызовов (VoIP) и то,
+   что внук ответил на системном экране звонка; страница сообщает ему состояние разговора. */
+const app = Object.assign({voip:null, env:'prod', answer:false, goneT:null}, window.SUBS_APP || {});
+function toApp(o){ try{ window.webkit.messageHandlers.subs.postMessage(o); }catch(e){} }
+function regDevice(){
+  const c = sttCfg();
+  if(mode!=='say' || !app.voip || !c || !RING) return;
+  fetch('https://'+c.host+'/call/register', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, voip:app.voip, env:app.env, token:c.tok})})
+    .then(r => r.json()).then(j => toApp({t:'reg', ok:!!j.ok, apns:!!j.apns})).catch(() => toApp({t:'reg', ok:false}));
+}
+function appAnswered(){
+  // Внук ответил на экране вызова: начинаем звонок, как только дед на связи.
+  if(call.state!=='idle') return;
+  if(Date.now()-inc.last < 5000){ hideIncoming(); startCall(); return; }
+  app.answer = true; clearTimeout(app.goneT);
+  app.goneT = setTimeout(() => { if(app.answer){ app.answer = false; toApp({t:'call', state:'idle', why:'gone'}); } }, 20000);
+}
+window.subsNative = o => { Object.assign(app, o||{}); if(o && o.voip) regDevice(); if(o && o.answer){ app.answer = false; appAnswered(); } };
+window.subsHangup = () => { app.answer = false; clearTimeout(app.goneT); hideIncoming(); if(call.state!=='idle') hangup(true); };
+
+$('bAns').onclick = () => { if(mode==='say'){ hideIncoming(); startCall(); } else answer(); };
 $('bCall').onclick = startCall;
 window.addEventListener('pagehide', () => { if(call.sid) csend({k:'bye', sid:call.sid}); });
 
@@ -576,6 +656,7 @@ function enter(m, r){
   $('home').classList.add('hide'); $('app').classList.remove('hide');
   $('feed').innerHTML = '<div class="empty" id="empty">'+(m==='read' ? 'Ждём, когда собеседник начнёт говорить' : m==='near' ? 'Нажмите «Слушать» и положите телефон рядом с говорящим' : 'Нажмите «Начать» и говорите')+'</div>';
   $('foot').classList.toggle('hide', m==='read');
+  $('rfoot').classList.toggle('hide', m!=='read' || !window.RTCPeerConnection); if(m==='read') backBtn();
   $('bCall').classList.toggle('hide', m!=='say' || !window.RTCPeerConnection);
   $('typed').classList.toggle('hide', m!=='say'); $('bSend').classList.toggle('hide', m!=='say');
   $('shareBox').classList.add('hide');
@@ -584,7 +665,7 @@ function enter(m, r){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
-    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div><div class="row" style="margin-top:8px">Сервер звонка: <span id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note" style="padding:0"></div></div><div class="row" style="margin-top:8px">Распознавание речи: <span id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note" style="padding:0"></div></div>';
+    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div><div class="row" style="margin-top:8px">Сервер звонка: <span id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note" style="padding:0"></div></div><div class="row" style="margin-top:8px">Распознавание речи: <span id="sSt"></span><button id="bStt">Настроить</button></div><div class="row appoff" style="margin-top:8px"><button id="bPhone">Настройки для приложения на iPhone</button><span id="pMsg" class="note" style="padding:0"></span></div><div class="row appon hide" style="margin-top:8px"><button id="bReset">Сменить настройки приложения</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note" style="padding:0"></div></div>';
     $('shareBox').classList.remove('hide');
     $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
     $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
@@ -595,10 +676,19 @@ function enter(m, r){
     tShow();
     $('bTurn').onclick = () => { const c = tShow(); $('tBox').classList.toggle('hide'); $('tHost').value = c ? c.host : ''; $('tUser').value = c ? c.user : ''; $('tPass').value = c ? c.pass : ''; $('tMsg').textContent = ''; };
     $('tDel').onclick = () => { store.set('turn', null); sendTurn(); tShow(); $('tHost').value = $('tUser').value = $('tPass').value = ''; $('tMsg').textContent = 'Сервер убран. Звонок пойдёт только напрямую.'; };
+    if(window.SUBS_APP) document.querySelectorAll('.appoff').forEach(e => e.classList.add('hide'));
+    if(window.SUBS_APP) document.querySelectorAll('.appon').forEach(e => e.classList.remove('hide'));
+    $('bReset').onclick = () => toApp({t:'reset'});
+    $('bPhone').onclick = async () => {
+      const json = JSON.stringify({room, turn:cleanTurn(store.get('turn', null)), stt:sttCfg(), name:store.get('name','Внук')});
+      const code = 'subs1:' + btoa(String.fromCharCode(...enc.encode(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      try{ await navigator.clipboard.writeText(code); $('pMsg').textContent = 'Скопировано. Вставьте в приложение на iPhone. Это как пароль: никому не пересылайте.'; }
+      catch(e){ $('pMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; }
+    };
     const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'через ИИ ('+c.host+')' : 'встроенное в Chrome'; return c; };
     sShow();
     $('bStt').onclick = () => { const c = sShow(); $('sBox').classList.toggle('hide'); $('sHost').value = c ? c.host : ''; $('sTok').value = c ? c.tok : ''; $('sMsg').textContent = ''; };
-    const sApply = msg => { sShow(); $('sMsg').textContent = msg; if(rec.on){ stopRec(); startRec(); } };
+    const sApply = msg => { sShow(); $('sMsg').textContent = msg; sendTurn(); regDevice(); if(rec.on){ stopRec(); startRec(); } };
     $('sDel').onclick = () => { store.set('stt', null); $('sHost').value = $('sTok').value = ''; sApply('Распознаёт сам браузер (нужен Chrome).'); };
     $('sSave').onclick = () => {
       const c = cleanStt({host:$('sHost').value, tok:$('sTok').value});
@@ -638,6 +728,16 @@ $('bHome').onclick = () => { leave(); store.set('lastRoom', null); mode=null; hi
 const q = new URLSearchParams(location.search);
 const qr = (location.hash.slice(1)||'').replace(/[^0-9a-f]/gi,'').toLowerCase();
 if(PAGE==='say'){
+  // Перенос настроек с компьютера в приложение: say.html#import=subs1:…
+  const imp = (location.hash.match(/^#import=subs1:([A-Za-z0-9_-]+)$/)||[])[1];
+  if(imp){ try{
+    const c = JSON.parse(dec.decode(Uint8Array.from(atob(imp.replace(/-/g,'+').replace(/_/g,'/')), ch => ch.charCodeAt(0))));
+    if(/^[0-9a-f]{24}$/.test(c.room||'')){
+      store.set('myRoom', c.room); store.set('turn', cleanTurn(c.turn)); store.set('stt', cleanStt(c.stt));
+      if(c.name) store.set('name', String(c.name).slice(0,40));
+      toApp({t:'import', ok:true});
+    } else toApp({t:'import', ok:false});
+  }catch(e){ toApp({t:'import', ok:false}); } }
   if(q.get('m')==='near') enter('near', null);
   else enter('say', store.get('myRoom', null) || newRoom());
   if(!SR && !sttCfg()) $('stx').textContent = 'Тут нет встроенного распознавания речи. Откройте в Google Chrome или включите распознавание через ИИ.';

@@ -1,12 +1,20 @@
-// Сервер «Субтитров»: живое распознавание речи.
-// Страница шлёт сюда звук с микрофона (PCM16, моно, 24 кГц), сервер пересылает его
-// в OpenAI Realtime (режим транскрипции) и возвращает слова по мере распознавания.
+// Сервер «Субтитров»: живое распознавание речи и вызовы на iPhone.
+//
+// Распознавание (/stt): страница шлёт звук с микрофона (PCM16, моно, 24 кГц), сервер
+// пересылает его в OpenAI Realtime (режим транскрипции) и возвращает слова по мере речи.
 // Ключ OpenAI живёт только здесь; страница знает лишь ключ доступа к этому серверу.
 //
+// Вызовы (/call/*): приложение на iPhone один раз регистрирует свой адрес для вызовов;
+// когда дед нажимает «Позвонить внуку», его страница просит сервер разбудить iPhone
+// через Apple (APNs, VoIP-уведомление), и телефон показывает входящий вызов.
+//
 // Окружение: OPENAI_API_KEY, SUBS_TOKEN (обязательны), PORT, TLS_CERT, TLS_KEY,
-// ORIGINS (через запятую), STT_MODEL, MAX_SESSIONS.
+// ORIGINS (через запятую), STT_MODEL, MAX_SESSIONS,
+// APNS_KEY_PATH, APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE, STATE_DIR.
 import http from 'node:http';
 import https from 'node:https';
+import http2 from 'node:http2';
+import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -26,8 +34,106 @@ if (!KEY || TOKEN.length < 16) { console.error('Нужны OPENAI_API_KEY и SUB
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
-const handler = (req, res) => {
-  if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+/* ---------- Вызовы на iPhone ---------- */
+const APNS = { keyPath: process.env.APNS_KEY_PATH || '', keyId: process.env.APNS_KEY_ID || '', team: process.env.APNS_TEAM_ID || '', bundle: process.env.APNS_BUNDLE || 'pro.redlinefix.subtitry' };
+const apnsReady = () => !!(APNS.keyPath && APNS.keyId && APNS.team && fs.existsSync(APNS.keyPath));
+const STATE = process.env.STATE_DIR || '/var/lib/subtitry';
+const DEV_FILE = path.join(STATE, 'devices.json');
+let devices = {};   // код комнаты для вызовов -> [{voip, env, at}]
+try { devices = JSON.parse(fs.readFileSync(DEV_FILE, 'utf8')); } catch {}
+const saveDevices = () => { try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(DEV_FILE, JSON.stringify(devices), { mode: 0o600 }); } catch (e) { log('не удалось сохранить устройства:', e.message); } };
+
+const b64u = b => Buffer.from(b).toString('base64url');
+let jwt = { at: 0, value: '' };
+function apnsJwt() {
+  if (Date.now() - jwt.at < 40 * 60 * 1000) return jwt.value;   // Apple просит обновлять не чаще раза в 20 минут и не реже раза в час
+  const head = b64u(JSON.stringify({ alg: 'ES256', kid: APNS.keyId })), body = b64u(JSON.stringify({ iss: APNS.team, iat: Math.floor(Date.now() / 1000) }));
+  const sig = crypto.sign('sha256', Buffer.from(head + '.' + body), { key: fs.readFileSync(APNS.keyPath), dsaEncoding: 'ieee-p1363' });
+  jwt = { at: Date.now(), value: head + '.' + body + '.' + b64u(sig) };
+  return jwt.value;
+}
+function apnsPush(dev, payload) {
+  return new Promise(resolve => {
+    const host = dev.env === 'dev' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
+    let done = false; const fin = r => { if (!done) { done = true; try { client.close(); } catch {} resolve(r); } };
+    const client = http2.connect(host);
+    client.on('error', e => fin({ status: 0, reason: e.message }));
+    const t = setTimeout(() => fin({ status: 0, reason: 'timeout' }), 8000);
+    const req = client.request({
+      ':method': 'POST', ':path': '/3/device/' + dev.voip,
+      authorization: 'bearer ' + apnsJwt(),
+      'apns-topic': APNS.bundle + '.voip', 'apns-push-type': 'voip', 'apns-priority': '10', 'apns-expiration': '0',
+      'content-type': 'application/json',
+    });
+    let status = 0, text = '';
+    req.on('response', h => { status = h[':status']; });
+    req.on('data', d => { text += d; });
+    req.on('end', () => { clearTimeout(t); let reason = ''; try { reason = JSON.parse(text).reason || ''; } catch {} fin({ status, reason }); });
+    req.on('error', e => { clearTimeout(t); fin({ status: 0, reason: e.message }); });
+    req.end(JSON.stringify(payload));
+  });
+}
+const lastRing = new Map(); let ringWindow = { at: 0, n: 0 };
+async function ring(id, who) {
+  const list = devices[id] || [];
+  if (!list.length) return { ok: false, why: 'no-device' };
+  if (!apnsReady()) return { ok: false, why: 'no-apns' };
+  const now = Date.now();
+  if (now - (lastRing.get(id) || 0) < 3000) return { ok: true, sent: 0, why: 'recent' };
+  if (now - ringWindow.at > 60000) ringWindow = { at: now, n: 0 };
+  if (++ringWindow.n > 30) return { ok: false, why: 'busy' };
+  lastRing.set(id, now);
+  let sent = 0;
+  for (const dev of [...list]) {
+    const r = await apnsPush(dev, { aps: {}, who: String(who || 'Дед').slice(0, 40), ts: now });
+    if (r.status === 200) sent++;
+    else {
+      log(`APNs отказал: ${r.status} ${r.reason}`);
+      if (r.status === 410 || r.reason === 'BadDeviceToken' || r.reason === 'Unregistered') { devices[id] = (devices[id] || []).filter(x => x.voip !== dev.voip); saveDevices(); }
+    }
+  }
+  log(`вызов: разбужено устройств ${sent} из ${list.length}`);
+  return { ok: sent > 0, sent };
+}
+function register(m) {
+  if (!same(m.token || '', TOKEN)) return { code: 401, body: { ok: false, why: 'token' } };
+  if (!/^[0-9a-f]{32}$/.test(m.id || '') || !/^[0-9a-f]{64,200}$/.test(m.voip || '')) return { code: 400, body: { ok: false, why: 'format' } };
+  if (!devices[m.id] && Object.keys(devices).length >= 200) return { code: 429, body: { ok: false, why: 'full' } };
+  const env = m.env === 'dev' ? 'dev' : 'prod';
+  const list = (devices[m.id] || []).filter(x => x.voip !== m.voip);
+  list.push({ voip: m.voip, env, at: Date.now() });
+  devices[m.id] = list.slice(-5);
+  saveDevices();
+  log(`устройство зарегистрировано (${env}), всего для комнаты: ${devices[m.id].length}`);
+  return { code: 200, body: { ok: true, apns: apnsReady() } };
+}
+function readJson(req) {
+  return new Promise(resolve => {
+    let n = 0; const parts = [];
+    req.on('data', d => { n += d.length; if (n > 4096) { resolve(null); req.destroy(); } else parts.push(d); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString())); } catch { resolve(null); } });
+    req.on('error', () => resolve(null));
+  });
+}
+
+const handler = async (req, res) => {
+  const url = (req.url || '').split('?')[0];
+  if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+  const origin = req.headers.origin || '';
+  const cors = ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' } : null;
+  const reply = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(cors || {}) }); res.end(JSON.stringify(body)); };
+  if (url.startsWith('/call/')) {
+    if (!cors) return reply(403, { ok: false, why: 'origin' });
+    if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+    if (req.method !== 'POST') return reply(405, { ok: false });
+    const m = await readJson(req);
+    if (!m) return reply(400, { ok: false, why: 'body' });
+    if (url === '/call/register') { const r = register(m); return reply(r.code, r.body); }
+    if (url === '/call/ring') {
+      if (!/^[0-9a-f]{32}$/.test(m.id || '')) return reply(400, { ok: false, why: 'format' });
+      return reply(200, await ring(m.id, m.who));
+    }
+  }
   res.writeHead(404); res.end();
 };
 const server = process.env.TLS_CERT
@@ -105,4 +211,4 @@ wss.on('connection', client => {
   client.on('error', () => end(1011, 'ошибка клиента'));
 });
 
-server.listen(PORT, process.env.BIND || '0.0.0.0', () => log(`слушаю порт ${PORT}, ${process.env.TLS_CERT ? 'TLS' : 'без TLS (только для локальной проверки)'}, модель ${MODEL}, источники: ${ORIGINS.join(', ')}`));
+server.listen(PORT, process.env.BIND || '0.0.0.0', () => log(`слушаю порт ${PORT}, ${process.env.TLS_CERT ? 'TLS' : 'без TLS (только для локальной проверки)'}, модель ${MODEL}, источники: ${ORIGINS.join(', ')}, вызовы на iPhone: ${apnsReady() ? 'ключ Apple найден' : 'ключ Apple не настроен'}`));

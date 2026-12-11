@@ -41,6 +41,25 @@ EOF
 fi
 chmod 600 "$ENVF"
 
+# --- 2а. Ключ Apple для вызовов на iPhone (необязательно) --------------------
+# Файл ключа APNs (.p8) кладётся заранее:  scp AuthKey_XXXX.p8 root@сервер:/etc/subtitry/apns.p8
+APNS=/etc/subtitry/apns.p8
+if [ -f "$APNS" ]; then
+  chown subtitry:subtitry "$APNS"; chmod 600 "$APNS"
+  if ! grep -q '^APNS_KEY_ID=' "$ENVF"; then
+    echo
+    read -r -p "Key ID ключа APNs (10 символов, виден в имени файла AuthKey_XXXXXXXXXX.p8): " AKID
+    read -r -p "Team ID (10 символов, developer.apple.com → Membership details): " ATEAM
+    if [[ "$AKID" =~ ^[A-Z0-9]{10}$ && "$ATEAM" =~ ^[A-Z0-9]{10}$ ]]; then
+      printf 'APNS_KEY_PATH=%s\nAPNS_KEY_ID=%s\nAPNS_TEAM_ID=%s\nAPNS_BUNDLE=pro.redlinefix.subtitry\n' "$APNS" "$AKID" "$ATEAM" >> "$ENVF"
+    else
+      echo "Key ID или Team ID не похожи на правду, вызовы на iPhone пока не настроены. Запустите скрипт снова."
+    fi
+  fi
+else
+  echo "Ключ Apple ($APNS) не найден: вызовы на iPhone пока выключены, остальное работает."
+fi
+
 # --- 3. Сертификат: копия для сервиса и перезапуск после продления -----------
 cat > /etc/letsencrypt/renewal-hooks/deploy/subtitry.sh <<EOF
 #!/bin/sh
@@ -69,6 +88,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+StateDirectory=subtitry
 
 [Install]
 WantedBy=multi-user.target
@@ -77,6 +97,9 @@ systemctl daemon-reload
 systemctl enable subtitry-server
 ufw allow "$PORT/tcp"
 /etc/letsencrypt/renewal-hooks/deploy/subtitry.sh
+sleep 2
+
+systemctl restart subtitry-server
 sleep 2
 
 # --- 5. Проверка -------------------------------------------------------------
