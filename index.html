@@ -544,7 +544,8 @@ async function startCall(){
 }
 async function answer(){
   const s = call.sid;
-  try{ call.stream = await getMedia(); }catch(e){ hangup(false, 'Нет доступа к микрофону'); return; }
+  if(out.stream){ call.stream = out.stream; out.stream = null; }
+  else { try{ call.stream = await getMedia(); }catch(e){ hangup(false, 'Нет доступа к камере и микрофону'); return; } }
   if(call.sid!==s) return;
   $('lv').srcObject = call.stream; csend({k:'ans', sid:s}); setCall('connecting');
   call.tmo = setTimeout(() => { if(call.state==='connecting') hangup(true, 'Не удалось соединиться'); }, 30000);
@@ -587,13 +588,18 @@ async function onCall(m){
    Страница деда раз в две секунды говорит «хочу поговорить» и просит сервер разбудить iPhone внука.
    Внук отвечает (в приложении или на открытой странице), и дальше идёт обычный звонок от внука,
    на который страница деда отвечает сама. */
-const out = {on:false, t:null, tmo:null};
+const out = {on:false, t:null, tmo:null, stream:null};
 function backBtn(){
   const b = $('bBack'); const busy = call.state!=='idle' || out.on;
   b.classList.toggle('on', busy);
   b.textContent = call.state==='connecting' || call.state==='live' ? '✕ Завершить' : out.on ? '✕ Отменить звонок' : '📞 Позвонить внуку';
 }
-function wantStart(){
+async function wantStart(){
+  // Доступ к камере и микрофону берём сразу по нажатию: позже, без нажатия, часть браузеров его не даёт.
+  if(out.busy) return; out.busy = true;
+  try{ out.stream = await getMedia(); }
+  catch(e){ out.busy = false; $('stx').textContent = 'Нет доступа к камере и микрофону. Разрешите их для этой страницы.'; setTimeout(showState, 8000); return; }
+  out.busy = false;
   out.on = true;
   const say = () => csend({k:'want', who:'Дед'});
   say(); out.t = setInterval(say, 2000);
@@ -605,6 +611,7 @@ function wantStart(){
 function wantStop(msg){
   if(!out.on) return;
   out.on = false; clearInterval(out.t); clearTimeout(out.tmo);
+  if(msg && out.stream){ out.stream.getTracks().forEach(t => t.stop()); out.stream = null; }
   if(msg){ csend({k:'unwant'}); $('stx').textContent = msg; setTimeout(showState, 5000); }
   backBtn(); if(!msg) showState();
 }
@@ -638,12 +645,21 @@ function regDevice(){
   fetch('https://'+c.host+'/call/register', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, voip:app.voip, env:app.env, token:c.tok})})
     .then(r => r.json()).then(j => toApp({t:'reg', ok:!!j.ok, apns:!!j.apns})).catch(() => toApp({t:'reg', ok:false}));
 }
+function whenVisible(fn){
+  if(document.visibilityState==='visible') return fn();
+  const h = () => { if(document.visibilityState==='visible'){ document.removeEventListener('visibilitychange', h); fn(); } };
+  document.addEventListener('visibilitychange', h);
+}
 function appAnswered(){
-  // Внук ответил на экране вызова: начинаем звонок, как только дед на связи.
+  // Внук ответил на экране вызова. Пока телефон заблокирован и приложение в фоне, iOS не даёт
+  // камеру и микрофон, поэтому ждём, когда страница окажется на экране, и только тогда звоним.
   if(call.state!=='idle') return;
-  if(Date.now()-inc.last < 5000){ hideIncoming(); startCall(); return; }
-  app.answer = true; clearTimeout(app.goneT);
-  app.goneT = setTimeout(() => { if(app.answer){ app.answer = false; toApp({t:'call', state:'idle', why:'gone'}); } }, 20000);
+  whenVisible(() => {
+    if(call.state!=='idle') return;
+    if(Date.now()-inc.last < 5000){ hideIncoming(); startCall(); return; }
+    app.answer = true; clearTimeout(app.goneT);
+    app.goneT = setTimeout(() => { if(app.answer){ app.answer = false; toApp({t:'call', state:'idle', why:'gone'}); } }, 30000);
+  });
 }
 window.subsNative = o => { Object.assign(app, o||{}); if(o && o.voip) regDevice(); if(o && o.answer){ app.answer = false; appAnswered(); } };
 window.subsHangup = () => { app.answer = false; clearTimeout(app.goneT); hideIncoming(); if(call.state!=='idle') hangup(true); };
