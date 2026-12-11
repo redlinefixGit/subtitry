@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Ключ подписи приходит из окружения сборки (GitHub Actions). Без него собирается отладочная версия.
+def keystore = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'pro.redlinefix.subtitry'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'pro.redlinefix.subtitry'
+        minSdk 24
+        targetSdk 34
+        versionCode((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile file(keystore)
+                storeType 'pkcs12'
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS') ?: 'subtitry'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystore) signingConfig signingConfigs.release
+        }
+    }
+    lint {
+        // Сборка идёт в облаке без присмотра: предупреждения линтера её не останавливают.
+        checkReleaseBuilds false
+        abortOnError false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

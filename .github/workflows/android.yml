@@ -1,0 +1,66 @@
+# Сборка приложения деда для Android. Готовый файл APK кладётся в выпуск «android-latest»:
+# https://github.com/redlinefixGit/subtitry/releases/download/android-latest/subtitry.apk
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Ключ подписи
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "file=$RUNNER_TEMP/release.p12" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Сборка
+        env:
+          KEYSTORE_FILE: ${{ steps.key.outputs.file }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: subtitry
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          cd android
+          if [ -n "$KEYSTORE_FILE" ]; then
+            gradle --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/subtitry.apk"
+          else
+            echo "::warning::Ключ подписи не задан: собрана отладочная версия, обновлять её поверх нельзя."
+            gradle --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/subtitry.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subtitry-apk
+          path: ${{ runner.temp }}/subtitry.apk
+      - name: Выпуск android-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Приложение для Android" --notes "Последняя сборка приложения «Субтитры» для Android." --latest=false
+          gh release upload android-latest "$RUNNER_TEMP/subtitry.apk" --clobber
+          gh release edit android-latest --notes "Сборка №${{ github.run_number }} из коммита ${{ github.sha }}."
