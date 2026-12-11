@@ -34,6 +34,8 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .hide{display:none!important}
 [data-page=read] .sayonly{display:none!important}
+[data-compact] .wide{display:none!important}
+[data-compact] .foot .mic{min-width:0;flex:1 1 130px}[data-compact] .foot .callb{flex:1 1 100%}
 [data-page=read] .st{font-size:22px;font-weight:600}
 /* экран чтения */
 #app{display:flex;flex-direction:column;height:100%}
@@ -54,7 +56,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .foot input{flex:1 1 200px;font-size:20px}
 .mic{min-width:160px;font-size:20px}
 .mic.on{background:var(--bad);border-color:var(--bad);color:#fff}
-.share{background:var(--card);border:2px dashed var(--acc);border-radius:14px;padding:12px 14px;margin:10px;font-size:17px}
+.share{max-height:52vh;overflow-y:auto;background:var(--card);border:2px dashed var(--acc);border-radius:14px;padding:12px 14px;margin:10px;font-size:17px}
 .share .row button{min-height:44px;font-size:15px;padding:0 12px}
 .share code{font-size:16px;overflow-wrap:anywhere;user-select:all}
 .tbox{margin-top:10px;display:grid;gap:8px}.tbox input{min-height:46px;font-size:17px}
@@ -85,9 +87,10 @@ p.lead{color:var(--mute);margin:0 0 24px}
 <div id="app" class="hide">
   <div class="bar">
     <div class="st"><span class="dot" id="dot"></span><span id="stx">Подключаюсь…</span></div>
-    <button class="sayonly" id="bMinus" aria-label="Мельче">А−</button>
-    <button class="sayonly" id="bPlus" aria-label="Крупнее">А+</button>
-    <button class="sayonly" id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
+    <button class="sayonly wide" id="bMinus" aria-label="Мельче">А−</button>
+    <button class="sayonly wide" id="bPlus" aria-label="Крупнее">А+</button>
+    <button class="sayonly wide" id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
+    <button class="sayonly hide" id="bGear" aria-label="Настройки">⚙</button>
     <button class="sayonly hide" id="bHome" aria-label="Выход">✕</button>
   </div>
   <div id="vid" class="vid hide"><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video></div>
@@ -510,7 +513,7 @@ function setCall(st){
   $('ring').classList.toggle('hide', !(st==='ringing' && mode==='read'));
   if(mode==='say'){
     $('bCall').classList.toggle('on', st!=='idle'); $('bCall').textContent = st==='idle' ? '📞 Позвонить деду' : '✕ Завершить';
-    $('shareBox').classList.toggle('hide', st!=='idle');
+    shareVis();
     if(st==='live' && was!=='live'){ if(rec.on) recRestart(); else { call.auto=true; startRec(); } }
   }
   if(mode==='read') backBtn();
@@ -650,6 +653,12 @@ $('bCall').onclick = startCall;
 window.addEventListener('pagehide', () => { if(call.sid) csend({k:'bye', sid:call.sid}); });
 
 /* ---------- Режимы ---------- */
+// На телефоне (и в приложении) блок со ссылкой и настройками свёрнут под кнопку «⚙», чтобы не закрывать экран.
+const compact = !!window.SUBS_APP || Math.min(window.innerWidth, window.innerHeight) < 600;
+if(compact) document.body.dataset.compact = '1';
+let shareOpen = !compact;
+function shareVis(){ $('shareBox').classList.toggle('hide', mode!=='say' || call.state!=='idle' || !shareOpen); }
+$('bGear').onclick = () => { shareOpen = !shareOpen; shareVis(); };
 function link(r){ return location.origin + location.pathname.replace(/say\.html$/,'') + '#' + r; }
 function enter(m, r){
   mode = m; room = r; lines.clear(); peers.clear();
@@ -659,14 +668,14 @@ function enter(m, r){
   $('rfoot').classList.toggle('hide', m!=='read' || !window.RTCPeerConnection); if(m==='read') backBtn();
   $('bCall').classList.toggle('hide', m!=='say' || !window.RTCPeerConnection);
   $('typed').classList.toggle('hide', m!=='say'); $('bSend').classList.toggle('hide', m!=='say');
-  $('shareBox').classList.add('hide');
+  $('shareBox').classList.add('hide'); $('bGear').classList.toggle('hide', !(m==='say' && compact));
   if(m==='read'){ store.set('lastRoom', r); bus(r); setTimeout(()=>send({k:'hello', id:Math.random().toString(36).slice(2), v:0}), 1500); wake(); }
   if(m==='say'){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
     $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div><div class="row" style="margin-top:8px">Сервер звонка: <span id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note" style="padding:0"></div></div><div class="row" style="margin-top:8px">Распознавание речи: <span id="sSt"></span><button id="bStt">Настроить</button></div><div class="row appoff" style="margin-top:8px"><button id="bPhone">Настройки для приложения на iPhone</button><span id="pMsg" class="note" style="padding:0"></span></div><div class="row appon hide" style="margin-top:8px"><button id="bReset">Сменить настройки приложения</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note" style="padding:0"></div></div>';
-    $('shareBox').classList.remove('hide');
+    shareVis();
     $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
     $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
     $('bName').onclick = () => { $('bName').outerHTML = '<input type="text" id="nameIn" value="'+esc(store.get('name',''))+'" placeholder="Например: Вова" style="max-width:240px">'; const i=$('nameIn'); i.focus(); i.onchange = () => { store.set('name', i.value.trim()||'Внук'); enter('say', room); }; };
