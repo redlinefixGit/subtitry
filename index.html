@@ -27,7 +27,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .big small{display:block;font-size:16px;font-weight:400;color:var(--mute)}
 .pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 .pri small{color:inherit;opacity:.85}
-input[type=text]{width:100%;min-height:56px;border:2px solid var(--line);border-radius:14px;padding:0 16px;font-size:22px;background:var(--card)}
+input[type=text],input[type=password]{width:100%;min-height:56px;border:2px solid var(--line);border-radius:14px;padding:0 16px;font-size:22px;background:var(--card)}
 .wrap{max-width:720px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 18px 40px}
 h1{font-size:34px;line-height:1.1;margin:8px 0 6px}
 p.lead{color:var(--mute);margin:0 0 24px}
@@ -57,6 +57,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .share{background:var(--card);border:2px dashed var(--acc);border-radius:14px;padding:12px 14px;margin:10px;font-size:17px}
 .share .row button{min-height:44px;font-size:15px;padding:0 12px}
 .share code{font-size:16px;overflow-wrap:anywhere;user-select:all}
+.tbox{margin-top:10px;display:grid;gap:8px}.tbox input{min-height:46px;font-size:17px}
 .note{font-size:16px;color:var(--mute);padding:0 12px}
 .vid{position:relative;flex:none;height:42vh;background:#000}
 .vid #rv{width:100%;height:100%;object-fit:contain;background:#000;display:block}
@@ -147,20 +148,51 @@ class Link {
         }
       } else if(type===3){ // PUBLISH (QoS 0)
         const tl=(body[0]<<8)|body[1];
-        try{ this.onMsg(JSON.parse(dec.decode(body.slice(2+tl)))); }catch(e){}
+        this.onMsg(body.slice(2+tl));
       }
     }
   }
-  pub(obj){ if(!this.up) return; try{ this.ws.send(pkt(0x30, [...str(this.topic), ...enc.encode(JSON.stringify(obj))])); }catch(e){} }
+  pub(bytes){ if(!this.up) return; try{ this.ws.send(pkt(0x30, [...str(this.topic), ...bytes])); }catch(e){} }
   close(){ clearTimeout(this.rt); clearInterval(this.ping); if(this.ws){ this.ws.onclose=null; try{ this.ws.close(); }catch(e){} } }
 }
 let links = [];
 const seen = new Set();
-function bus(room){
-  const topic = 'vee-subtitles/v1/'+room;
-  links = BROKERS.map(u => new Link(u, topic, onWire, showState));
+/* Шифрование комнаты: ключ из ссылки не уходит на брокеры. Имя темы — хеш ключа,
+   содержимое — AES-GCM. Брокер и посторонние видят только случайные байты. */
+let KEY = null, outQ = Promise.resolve(), inQ = Promise.resolve();
+async function roomKeys(r){
+  const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+  const topic = [...(await h('subs-topic:'+r))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const key = await crypto.subtle.importKey('raw', await h('subs-key:'+r), 'AES-GCM', false, ['encrypt','decrypt']);
+  return {topic:'vee-subtitles/v2/'+topic, key};
 }
-function send(obj){ obj.from = ME; obj.n = (obj.n||0); links.forEach(l => l.pub(obj)); }
+function bus(r){
+  links.forEach(l => l.close()); links = []; KEY = null;
+  roomKeys(r).then(k => {
+    if(room!==r || links.length) return;
+    KEY = k.key;
+    links = BROKERS.map(u => new Link(u, k.topic, onRaw, showState));
+  }).catch(() => { $('stx').textContent = 'Этот браузер не поддерживает шифрование. Откройте в Chrome.'; });
+}
+function onRaw(bytes){
+  const key = KEY;
+  inQ = inQ.then(async () => {
+    if(!key || bytes.length<13) return;
+    const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.slice(0,12)}, key, bytes.slice(12));
+    onWire(JSON.parse(dec.decode(pt)));
+  }).catch(() => {});
+}
+function send(obj){
+  obj.from = ME; obj.n = (obj.n||0);
+  const key = KEY, data = enc.encode(JSON.stringify(obj));
+  if(!key) return;
+  outQ = outQ.then(async () => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, data));
+    const out = new Uint8Array(12+ct.length); out.set(iv); out.set(ct, 12);
+    links.forEach(l => l.pub(out));
+  }).catch(() => {});
+}
 
 /* ---------- Состояние и отрисовка ---------- */
 let mode = null, room = null, lines = new Map(), stick = true;
@@ -214,8 +246,10 @@ function onWire(m){
     const h=[...lines.values()].filter(x=>x.fin && !x.remote).slice(-15);
     send({k:'sync', id:Math.random().toString(36).slice(2), v:0, lines:h.map(x=>({id:x.id, who:x.who, text:x.text}))});
     const rf = store.get('rfs.'+room, null); if(rf) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:rf});
+    sendTurn();
     peers.add(m.from); showState();
   }
+  else if(m.k==='turn' && mode==='read') store.set('turn', cleanTurn(m.cfg));
   else if(m.k==='ring'||m.k==='ans'||m.k==='sdp'||m.k==='bye') onCall(m);
   else if(m.k==='fs' && mode==='read'){ fs.v = Math.max(18, Math.min(90, +m.px||40)); store.set('fs', fs.v); applyFs(); }
   else if(m.k==='sync' && mode==='read') (m.lines||[]).forEach(x => { if(!lines.has(x.id)) upsert({...x, fin:true}); });
@@ -227,7 +261,7 @@ function showState(){
   $('dot').classList.toggle('on', mode==='near' ? !!rec.on : on);
   if(mode==='near'){ $('stx').textContent = rec.on ? 'Слушаю вокруг' : 'Пауза'; return; }
   if(!on){ $('stx').textContent = 'Нет связи… пробую снова'; return; }
-  const cs = {ringing: mode==='say' ? 'Звоню деду…' : 'Звонок', connecting:'Соединяю…', live:'Идёт разговор'}[call.state];
+  const cs = {ringing: mode==='say' ? 'Звоню деду…' : 'Звонок', connecting:'Соединяю…', live:'Идёт разговор' + (mode==='say' && call.via ? ' ('+call.via+')' : '')}[call.state];
   if(cs){ $('stx').textContent = cs; return; }
   if(mode==='read') $('stx').textContent = peers.size ? 'На связи' : 'Жду собеседника';
   else $('stx').textContent = peers.size ? 'Дед на связи' : 'Деда пока нет';
@@ -283,9 +317,41 @@ async function wake(){ try{ if('wakeLock' in navigator && !lock){ lock = await n
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && mode) wake(); });
 
 /* ---------- Звонок (WebRTC, сигналы через тот же канал) ---------- */
-const ICE = [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}].concat(window.TURN||[]);
-const call = {pc:null, sid:null, stream:null, state:'idle', ringT:null, tmo:null, lastRing:0, auto:false};
+const STUN = [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}];
+/* Свой TURN-сервер: внук вводит его на say.html, деду он приходит по зашифрованному каналу комнаты.
+   В репозитории логина и пароля нет: они лежат только в браузерах. */
+function cleanTurn(c){
+  if(!c) return null;
+  const host = String(c.host||'').trim().toLowerCase().replace(/^[a-z]+:(\/\/)?/,'').replace(/[:\/?].*$/,'');
+  if(!/^[a-z0-9.-]{3,100}$/.test(host)) return null;
+  return {host, user:String(c.user||'').trim().slice(0,100), pass:String(c.pass||'').trim().slice(0,200)};
+}
+function turnServers(c, tlsOnly, plainOnly){
+  if(!c) return [];
+  const u = [];
+  if(!plainOnly) u.push('turns:'+c.host+':443?transport=tcp');
+  if(!tlsOnly) u.push('turn:'+c.host+':3478?transport=udp', 'turn:'+c.host+':3478?transport=tcp');
+  return [{urls:u, username:c.user, credential:c.pass}];
+}
+const iceServers = () => STUN.concat(window.TURN||[], turnServers(cleanTurn(store.get('turn', null))));
+const call = {pc:null, sid:null, stream:null, state:'idle', ringT:null, tmo:null, lastRing:0, auto:false, via:''};
 const rid = () => Math.random().toString(36).slice(2,10);
+function sendTurn(){ send({k:'turn', id:rid(), v:0, cfg:cleanTurn(store.get('turn', null))}); }
+// Проверка сервера: собираем кандидатов только через релей и смотрим, выдал ли он адрес.
+async function relayOk(servers){
+  let pc;
+  try{
+    pc = new RTCPeerConnection({iceServers:servers, iceTransportPolicy:'relay'});
+    let ok = false;
+    pc.onicecandidate = e => { if(e.candidate && / typ relay/.test(e.candidate.candidate)) ok = true; };
+    pc.createDataChannel('t');
+    await pc.setLocalDescription(await pc.createOffer());
+    const t0 = Date.now();
+    while(!ok && pc.iceGatheringState!=='complete' && Date.now()-t0 < 8000) await new Promise(r => setTimeout(r, 150));
+    return ok;
+  }catch(e){ return false; }
+  finally{ try{ pc && pc.close(); }catch(e){} }
+}
 const csend = o => { o.id = rid(); o.v = 0; send(o); };
 async function getMedia(){
   const a = {echoCancellation:true, noiseSuppression:true, autoGainControl:true};
@@ -293,15 +359,28 @@ async function getMedia(){
   catch(e){ return await navigator.mediaDevices.getUserMedia({audio:a}); }
 }
 function newPC(){
-  const pc = new RTCPeerConnection({iceServers:ICE});
+  const pc = new RTCPeerConnection({iceServers:iceServers()});
   call.stream.getTracks().forEach(t => pc.addTrack(t, call.stream));
   pc.ontrack = e => { $('rv').srcObject = e.streams[0]; $('rv').play().catch(()=>{}); };
   pc.onconnectionstatechange = () => {
     if(pc!==call.pc) return;
-    if(pc.connectionState==='connected') setCall('live');
+    if(pc.connectionState==='connected'){ setCall('live'); route(pc); }
     else if(pc.connectionState==='failed') hangup(true, 'Не удалось соединиться');
   };
   return pc;
+}
+// Как пошёл звонок: напрямую или через свой сервер (видно только внуку, для диагностики).
+async function route(pc){
+  try{
+    const s = await pc.getStats(); let via = '';
+    s.forEach(r => {
+      if(r.type!=='transport' || !r.selectedCandidatePairId) return;
+      const p = s.get(r.selectedCandidatePairId); if(!p) return;
+      const l = s.get(p.localCandidateId), m = s.get(p.remoteCandidateId);
+      via = (l && l.candidateType==='relay') || (m && m.candidateType==='relay') ? 'через свой сервер' : 'напрямую';
+    });
+    if(pc===call.pc){ call.via = via; showState(); }
+  }catch(e){}
 }
 function gathered(pc){ return new Promise(res => { if(pc.iceGatheringState==='complete') return res(); const t=setTimeout(res, 4000); pc.addEventListener('icegatheringstatechange', () => { if(pc.iceGatheringState==='complete'){ clearTimeout(t); res(); } }); }); }
 function setCall(st){
@@ -322,7 +401,7 @@ function hangup(notify, msg){
   if(call.pc){ try{ call.pc.close(); }catch(e){} }
   if(call.stream) call.stream.getTracks().forEach(t => t.stop());
   $('rv').srcObject = null; $('lv').srcObject = null;
-  call.pc = null; call.stream = null; call.sid = null;
+  call.pc = null; call.stream = null; call.sid = null; call.via = '';
   if(mode==='say' && call.auto){ call.auto=false; stopRec(); }
   else if(mode==='say' && rec.on){ try{ rec.r && rec.r.abort(); }catch(e){} }
   setCall('idle');
@@ -331,7 +410,7 @@ function hangup(notify, msg){
 async function startCall(){
   if(call.state!=='idle') return hangup(true);
   try{ call.stream = await getMedia(); }catch(e){ $('stx').textContent = 'Нет доступа к камере и микрофону'; return; }
-  $('lv').srcObject = call.stream; call.sid = rid(); setCall('ringing');
+  $('lv').srcObject = call.stream; call.sid = rid(); setCall('ringing'); sendTurn();
   const ring = () => csend({k:'ring', sid:call.sid, who:store.get('name','Внук')});
   ring(); call.ringT = setInterval(ring, 2000);
   call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(true, 'Дед не ответил'); }, 60000);
@@ -393,13 +472,25 @@ function enter(m, r){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
-    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div>';
+    $('shareBox').innerHTML = 'Ссылка для деда (отправить один раз): <code>'+esc(url)+'</code><div class="row" style="margin-top:8px"><button id="bCopy">Скопировать ссылку</button><button id="bShare">Поделиться</button><button id="bName">Моё имя: '+esc(store.get('name','Внук'))+'</button></div><div class="row" style="margin-top:8px">Шрифт у деда: <button id="rMinus">А−</button><button id="rPlus">А+</button><span id="rfv"></span></div><div class="row" style="margin-top:8px">Сервер звонка: <span id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note" style="padding:0"></div></div>';
     $('shareBox').classList.remove('hide');
     $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите ссылку вручную'; } };
     $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
     $('bName').onclick = () => { $('bName').outerHTML = '<input type="text" id="nameIn" value="'+esc(store.get('name',''))+'" placeholder="Например: Вова" style="max-width:240px">'; const i=$('nameIn'); i.focus(); i.onchange = () => { store.set('name', i.value.trim()||'Внук'); enter('say', room); }; };
     const rfs = d => { const v = Math.max(18, Math.min(90, store.get('rfs.'+room, 40) + d)); store.set('rfs.'+room, v); $('rfv').textContent = v+' px'; if(d) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:v}); };
     $('rMinus').onclick = () => rfs(-4); $('rPlus').onclick = () => rfs(4); rfs(0);
+    const tShow = () => { const c = cleanTurn(store.get('turn', null)); $('tSt').textContent = c ? c.host : 'не задан (звонок только напрямую)'; return c; };
+    tShow();
+    $('bTurn').onclick = () => { const c = tShow(); $('tBox').classList.toggle('hide'); $('tHost').value = c ? c.host : ''; $('tUser').value = c ? c.user : ''; $('tPass').value = c ? c.pass : ''; $('tMsg').textContent = ''; };
+    $('tDel').onclick = () => { store.set('turn', null); sendTurn(); tShow(); $('tHost').value = $('tUser').value = $('tPass').value = ''; $('tMsg').textContent = 'Сервер убран. Звонок пойдёт только напрямую.'; };
+    $('tSave').onclick = async () => {
+      const c = cleanTurn({host:$('tHost').value, user:$('tUser').value, pass:$('tPass').value});
+      if(!c || !c.user || !c.pass){ $('tMsg').textContent = 'Заполните адрес, логин и пароль.'; return; }
+      store.set('turn', c); sendTurn(); tShow();
+      $('tMsg').textContent = 'Сохранено, деду отправлено. Проверяю сервер…';
+      const [tls, plain] = await Promise.all([relayOk(turnServers(c, true)), relayOk(turnServers(c, false, true))]);
+      $('tMsg').textContent = 'Защищённый порт 443: ' + (tls ? 'работает ✓' : 'не отвечает ✗') + '. Порт 3478: ' + (plain ? 'работает ✓' : 'не отвечает ✗') + '.' + (tls || plain ? '' : ' Проверьте адрес, логин и пароль.');
+    };
   }
   if(m==='near') { $('bMic').textContent='▶ Слушать'; }
   else $('bMic').textContent='🎤 Начать';
