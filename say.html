@@ -58,6 +58,8 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .empty{color:var(--mute);font-size:calc(var(--fs)*.75);text-align:center;margin-top:20vh;text-wrap:balance}
 [data-page=say] .empty{font-size:21px;margin-top:16vh;line-height:1.4}
 .empty small{display:block;font-size:15px;margin-top:12px}
+.fresh{flex:none;margin:10px 12px 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--warn) 14%,var(--bg));color:var(--ink);font-size:15px;line-height:1.4}
+.fresh b{display:block;font-size:16px;margin-bottom:2px}
 #down{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 170px);background:var(--acc);color:var(--accInk);font-size:18px;border-radius:26px;box-shadow:var(--shadow);z-index:3}
 [data-page=read] #down{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 /* нижняя строка управления (страница внука) */
@@ -144,6 +146,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
       <button id="cFlip" class="hide" aria-label="Другая камера"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
     </div>
   </div>
+  <div id="fresh" class="fresh hide" role="status"><b>Это новая комната — дед её не видит</b>Чтобы разговаривать в своей, откройте здесь «ссылку для другого устройства» с компьютера или iPhone, где вы уже говорили с дедом (настройки → «Другое устройство»).</div>
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
   <button id="down" class="hide">↓ Вниз</button>
   <div id="sheet" class="sheet hide"><div class="panel" role="dialog" aria-label="Настройки"><div class="shead"><b>Настройки</b><button id="bClose" class="icon" aria-label="Закрыть">✕</button></div><div id="shareBox"></div></div></div>
@@ -360,6 +363,7 @@ function onWire(m){
     if((!known || now()-known.t > 60000) && m.role!==mode && m.k!=='hello'){ clearTimeout(upT); upT = setTimeout(() => send({k:'here'}), 400); }
     if(peers.size > 50) peers.delete(peers.keys().next().value);
     if(!was) showState();
+    if(mode==='say' && m.role==='read' && store.get('roomFresh', false)){ store.set('roomFresh', false); freshShow(); }
   }
   if(m.k==='line') upsert({id:String(m.id), who:m.who, text:m.text, fin:m.fin, from:m.from});
   else if(m.k==='hello' && mode==='say') sendSync();
@@ -1050,6 +1054,14 @@ $('sheet').addEventListener('click', e => { if(e.target===$('sheet')){ shareOpen
 document.addEventListener('keydown', e => { if(e.key==='Escape' && shareOpen){ shareOpen = false; shareVis(); } });
 const APK = 'https://github.com/redlinefixGit/subtitry/releases/download/android-latest/subtitry.apk';
 function link(r){ return location.origin + location.pathname.replace(/say\.html$/,'') + '#' + r; }
+// Код переноса: комната, сервер звонка, распознавание, имя. Это как пароль: открывший получает доступ к разговору.
+function transferCode(){
+  const json = JSON.stringify({room, turn:myTurn(), turnAt:store.get('turnAt',0), stt:sttCfg(), name:store.get('name','Внук')});
+  return 'subs1:' + btoa(String.fromCharCode(...enc.encode(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+const transferLink = () => location.origin + location.pathname.replace(/[^/]*$/,'') + 'say.html#import=' + transferCode();
+// Новая комната (страницу открыли в новом браузере без переноса): предупреждаем, пока не появится дед.
+function freshShow(){ $('fresh').classList.toggle('hide', !(mode==='say' && store.get('roomFresh', false))); }
 async function copy(btn, textv, done){
   try{ await navigator.clipboard.writeText(textv); btn.textContent = done || 'Скопировано ✓'; }
   catch(e){ btn.textContent = 'Выделите вручную'; }
@@ -1080,6 +1092,7 @@ function enter(m, r){
     + (desktop && window.Notification ? '<div class="sec"><h3>Уведомления</h3><div class="line"><span class="val" id="nSt"></span><button id="bNotif">Включить</button></div></div>' : '')
     + '<div class="sec"><h3>Сервер звонка</h3><div class="line"><span class="val" id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note"></div></div></div>'
     + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div><div id="sDbg" class="dbg"></div></div>'
+    + '<div class="sec"><h3>Другое устройство</h3><p>Чтобы говорить с дедом с другого компьютера или браузера, откройте там эту ссылку: он войдёт в эту же комнату со всеми настройками. Ссылка — как пароль, никому не пересылайте.</p><button id="bMove">Скопировать ссылку для другого устройства</button><div id="mMsg" class="note" style="margin-top:10px"></div></div>'
     + (desktop
         ? '<div class="sec"><h3>Приложение на iPhone</h3><p>Перенесите эти настройки в приложение, чтобы телефон звонил, когда вам звонит дед.</p><button id="bPhone">Скопировать настройки для iPhone</button><div id="pMsg" class="note" style="margin-top:10px"></div></div>'
         : '<div class="sec"><h3>Звонки от деда</h3><div class="line"><span class="val" id="regSt"></span></div><div class="row" style="margin-top:6px"><button id="bReset">Перенести настройки заново</button></div></div>');
@@ -1106,9 +1119,10 @@ function enter(m, r){
     $('bTurn').onclick = () => { const c = tShow(); $('tBox').classList.toggle('hide'); $('tHost').value = c ? c.host : ''; $('tUser').value = c ? c.user : ''; $('tPass').value = c ? c.pass : ''; $('tMsg').textContent = ''; };
     $('tDel').onclick = () => { store.set('turn', null); store.set('turnAt', now()); send({k:'cfg', turn:false, turnAt:now()}); tShow(); $('tHost').value = $('tUser').value = $('tPass').value = ''; $('tMsg').textContent = 'Сервер убран. Звонок пойдёт только напрямую.'; };
     if($('bReset')) $('bReset').onclick = () => toApp({t:'reset'});
+    $('bMove').onclick = () => navigator.clipboard.writeText(transferLink()).then(() => { $('mMsg').textContent = 'Скопировано. Откройте ссылку в другом браузере или на другом компьютере.'; },
+      () => { $('mMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; });
     if($('bPhone')) $('bPhone').onclick = () => {
-      const json = JSON.stringify({room, turn:myTurn(), turnAt:store.get('turnAt',0), stt:sttCfg(), name:store.get('name','Внук')});
-      const code = 'subs1:' + btoa(String.fromCharCode(...enc.encode(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      const code = transferCode();
       navigator.clipboard.writeText(code).then(() => { $('pMsg').textContent = 'Скопировано. Вставьте в приложении на iPhone. Это как пароль: никому не пересылайте.'; },
         () => { $('pMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; });
     };
@@ -1141,7 +1155,7 @@ function enter(m, r){
   if(m==='near') { $('bMic').textContent='▶ Слушать'; }
   else $('bMic').textContent='🎤 Начать';
   history.replaceState(null, '', location.pathname + (m==='near' ? '?m=near' : ''));
-  ctlShow();
+  ctlShow(); freshShow();
   showState();
 }
 $('bMic').onclick = () => rec.on ? stopRec() : startRec();
@@ -1166,19 +1180,25 @@ if(PAGE==='say'){
   if(imp){ try{
     const c = JSON.parse(dec.decode(Uint8Array.from(atob(imp.replace(/-/g,'+').replace(/_/g,'/')), ch => ch.charCodeAt(0))));
     if(/^[0-9a-f]{24}$/.test(c.room||'')){
-      store.set('myRoom', c.room); store.set('turn', cleanTurn(c.turn)); store.set('turnAt', +c.turnAt||0); store.set('stt', cleanStt(c.stt));
+      store.set('myRoom', c.room); store.set('roomFresh', false); store.set('turn', cleanTurn(c.turn)); store.set('turnAt', +c.turnAt||0); store.set('stt', cleanStt(c.stt));
       if(c.name) store.set('name', String(c.name).slice(0,40));
       toApp({t:'import', ok:true});
     } else toApp({t:'import', ok:false});
   }catch(e){ toApp({t:'import', ok:false}); } }
   if(q.get('m')==='near') enter('near', null);
-  else enter('say', store.get('myRoom', null) || newRoom());
+  else { const had = store.get('myRoom', null); if(!had) store.set('roomFresh', true); enter('say', had || newRoom()); }
   if(!SR && !sttCfg()) tell('Тут нет встроенного распознавания речи. Откройте в Google Chrome или включите распознавание через ИИ.', 15000);
 } else {
   const r = (qr.length===24 ? qr : '') || store.get('lastRoom', null);
   if(r) enter('read', r); else $('home').classList.remove('hide');
 }
 setInterval(showState, 5000);
+// Ссылку (перенос или комната деда) открыли во вкладке, где страница уже открыта: браузер меняет
+// только часть адреса после #, не перезагружая страницу. Перезагружаем сами, чтобы ссылка сработала.
+window.addEventListener('hashchange', () => {
+  const h = location.hash;
+  if((PAGE==='say' && /^#import=subs1:/.test(h)) || (PAGE==='read' && /^#[0-9a-f]{24}$/i.test(h))) location.reload();
+});
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

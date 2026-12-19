@@ -57,6 +57,32 @@ jobs:
         with:
           name: subtitry-apk
           path: ${{ runner.temp }}/subtitry.apk
+      - name: Личная сборка для деда (комната вшита)
+        id: ded
+        env:
+          KEYSTORE_FILE: ${{ steps.key.outputs.file }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: subtitry
+          VERSION_CODE: ${{ github.run_number }}1
+          SUBS_ROOM: ${{ secrets.SUBS_ROOM }}
+        run: |
+          if [ -z "$SUBS_ROOM" ] || [ -z "$KEYSTORE_FILE" ]; then echo "Секрет SUBS_ROOM или ключ подписи не заданы — личная сборка пропущена."; exit 0; fi
+          if ! printf '%s' "$SUBS_ROOM" | tr -d '[:space:]' | grep -qiE '^[0-9a-f]{24}$'; then
+            echo "::error::В секрете SUBS_ROOM не код комнаты (нужно 24 символа 0-9 и a-f). Сохраните ссылку для деда заново."; exit 1
+          fi
+          cd android
+          gradle --no-daemon assembleRelease
+          # Файл с вшитой комнатой — как ключ к разговору: в публичный выпуск не кладём,
+          # а сохраняем зашифрованным паролем ключа подписи (он есть только у Vee на Mac).
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in app/build/outputs/apk/release/app-release.apk \
+            -out "$RUNNER_TEMP/subtitry-ded.apk.enc" -pass env:KEYSTORE_PASSWORD
+          echo "file=$RUNNER_TEMP/subtitry-ded.apk.enc" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.ded.outputs.file != ''
+        with:
+          name: subtitry-ded-encrypted
+          path: ${{ steps.ded.outputs.file }}
+          retention-days: 90
       - name: Выпуск android-latest
         env:
           GH_TOKEN: ${{ github.token }}

@@ -152,8 +152,12 @@ public class MainActivity extends Activity {
 
     // ---------- Комната ----------
 
+    /** Комната деда: та, что вставили вручную, иначе вшитая при сборке. */
     private String room() {
-        return prefs.getString("room", null);
+        String r = prefs.getString("room", null);
+        if (r != null) return r;
+        String baked = getString(R.string.baked_room);
+        return baked.matches("[0-9a-f]{24}") ? baked : null;
     }
 
     private static String findRoom(String text) {

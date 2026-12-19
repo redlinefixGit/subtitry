@@ -20,8 +20,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Сборка отладочной версии
-        run: cd android && gradle --no-daemon assembleDebug
+      - name: Тестовая комната
+        run: echo "ROOM=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
+      - name: Сборка отладочной версии (тестовая комната вшита, как в личной сборке деда)
+        run: cd android && SUBS_ROOM="$ROOM" gradle --no-daemon assembleDebug
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -35,7 +37,6 @@ jobs:
           sudo turnserver -n --listening-port=3478 --listening-ip=0.0.0.0 --external-ip=$IP --relay-ip=$IP \
             --min-port=50000 --max-port=50200 --lt-cred-mech --user=test:test --realm=ci --fingerprint \
             --no-tls --no-dtls --no-cli --allow-loopback-peers --log-file=stdout > /tmp/turn.log 2>&1 &
-          echo "ROOM=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
       - name: Сервер страницы
         run: nohup node android/ci/serve.cjs > /tmp/serve.log 2>&1 &
       - name: KVM для эмулятора
