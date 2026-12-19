@@ -41,7 +41,8 @@ const STATE = process.env.STATE_DIR || '/var/lib/subtitry';
 const DEV_FILE = path.join(STATE, 'devices.json');
 let devices = {};   // код комнаты для вызовов -> [{voip, env, at}]
 try { devices = JSON.parse(fs.readFileSync(DEV_FILE, 'utf8')); } catch {}
-const saveDevices = () => { try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(DEV_FILE, JSON.stringify(devices), { mode: 0o600 }); } catch (e) { log('не удалось сохранить устройства:', e.message); } };
+// Запись через временный файл: сбой посреди записи не оставит испорченный список.
+const saveDevices = () => { try { fs.mkdirSync(STATE, { recursive: true }); const tmp = DEV_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(devices), { mode: 0o600 }); fs.renameSync(tmp, DEV_FILE); } catch (e) { log('не удалось сохранить устройства:', e.message); } };
 
 const b64u = b => Buffer.from(b).toString('base64url');
 let jwt = { at: 0, value: '' };
@@ -53,6 +54,8 @@ function apnsJwt() {
   return jwt.value;
 }
 function apnsPush(dev, payload) {
+  let token;
+  try { token = apnsJwt(); } catch (e) { return Promise.resolve({ status: 0, reason: 'ключ Apple не читается: ' + e.message }); }
   return new Promise(resolve => {
     const host = dev.env === 'dev' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
     let done = false; const fin = r => { if (!done) { done = true; try { client.close(); } catch {} resolve(r); } };
@@ -61,7 +64,7 @@ function apnsPush(dev, payload) {
     const t = setTimeout(() => fin({ status: 0, reason: 'timeout' }), 8000);
     const req = client.request({
       ':method': 'POST', ':path': '/3/device/' + dev.voip,
-      authorization: 'bearer ' + apnsJwt(),
+      authorization: 'bearer ' + token,
       'apns-topic': APNS.bundle + '.voip', 'apns-push-type': 'voip', 'apns-priority': '10', 'apns-expiration': '0',
       'content-type': 'application/json',
     });
@@ -100,6 +103,8 @@ function register(m) {
   if (!/^[0-9a-f]{32}$/.test(m.id || '') || !/^[0-9a-f]{64,200}$/.test(m.voip || '')) return { code: 400, body: { ok: false, why: 'format' } };
   if (!devices[m.id] && Object.keys(devices).length >= 200) return { code: 429, body: { ok: false, why: 'full' } };
   const env = m.env === 'dev' ? 'dev' : 'prod';
+  // Один телефон звонит только для одной комнаты: из прежних комнат его убираем.
+  for (const k of Object.keys(devices)) if (k !== m.id) { devices[k] = devices[k].filter(x => x.voip !== m.voip); if (!devices[k].length) delete devices[k]; }
   const list = (devices[m.id] || []).filter(x => x.voip !== m.voip);
   list.push({ voip: m.voip, env, at: Date.now() });
   devices[m.id] = list.slice(-5);
@@ -116,7 +121,11 @@ function readJson(req) {
   });
 }
 
-const handler = async (req, res) => {
+const handler = (req, res) => route(req, res).catch(e => {
+  log('ошибка запроса:', e && e.message);
+  try { if (!res.headersSent) res.writeHead(500); res.end(); } catch {}
+});
+const route = async (req, res) => {
   const url = (req.url || '').split('?')[0];
   if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
   const origin = req.headers.origin || '';
@@ -141,12 +150,19 @@ const server = process.env.TLS_CERT
   : http.createServer(handler);
 
 let active = 0;
+// Причина закрытия уходит в браузер и ограничена 123 байтами: только короткие латинские коды.
+const closeReason = code => ({ 4001: 'auth', 4003: 'busy', 4008: 'too long', 4009: 'no audio', 1011: 'upstream', 1000: 'bye' })[code] || '';
 const wss = new WebSocketServer({
   server, path: '/stt', maxPayload: 256 * 1024,
   verifyClient: info => ORIGINS.includes(info.origin || ''),
 });
 
+// Раз в 20 секунд проверяем, жив ли браузер: «зависшие» соединения не занимают места.
+setInterval(() => { for (const c of wss.clients) { if (c.alive === false) { c.terminate(); continue; } c.alive = false; try { c.ping(); } catch {} } }, 20000);
+
 wss.on('connection', client => {
+  client.alive = true;
+  client.on('pong', () => { client.alive = true; });
   let up = null, authed = false, ready = false, pending = [], sinceCommit = 0, closed = false, lastAudio = Date.now(), minutes = 0;
   const say = o => { if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(o)); };
   const end = (code, why) => {
@@ -154,7 +170,7 @@ wss.on('connection', client => {
     clearTimeout(authT); clearTimeout(maxT); clearInterval(idleT);
     if (authed) { active--; log(`сессия закрыта: ${why}, звука ${(minutes / 60).toFixed(1)} мин, активных ${active}`); }
     try { up && up.close(); } catch {}
-    try { client.close(code, why); } catch {}
+    try { client.close(code, closeReason(code)); } catch { try { client.terminate(); } catch {} }
   };
   const authT = setTimeout(() => end(4001, 'нет авторизации'), 5000);
   const maxT = setTimeout(() => end(4008, 'слишком долгая сессия'), MAX_SESSION_MS);
@@ -182,7 +198,14 @@ wss.on('connection', client => {
         say({ t: 'error', msg: String(msg).slice(0, 200) });
       }
     });
-    up.on('close', (c, r) => end(1011, 'распознавание отключилось ' + c + ' ' + String(r || '').slice(0, 80)));
+    up.on('close', (c, r) => { log(`OpenAI закрыл соединение: ${c} ${String(r || '').slice(0, 120)}`); end(1011, 'upstream'); });
+    up.on('unexpected-response', (req, res) => {
+      const msg = res.statusCode === 401 ? 'неверный ключ OpenAI на сервере' : res.statusCode === 429 ? 'закончился баланс или лимит OpenAI' : 'OpenAI ответил ' + res.statusCode;
+      log('ошибка подключения к OpenAI:', msg);
+      say({ t: 'error', msg });
+      try { req.destroy(); } catch {}
+      end(1011, 'upstream');
+    });
     up.on('error', e => { log('ошибка соединения с OpenAI:', e.message); });
   };
 
@@ -200,12 +223,16 @@ wss.on('connection', client => {
     if (isBinary) {
       if (data.length < 2 || data.length > 96000 || data.length % 2) return;
       lastAudio = Date.now(); sinceCommit += data.length; minutes += data.length / 2 / RATE;
-      if (ready) up.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: data.toString('base64') }));
+      if (ready && up.readyState === WebSocket.OPEN) {
+        up.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: data.toString('base64') }));
+        // Страховка: больше 20 секунд без закрытия фразы — закрываем сами, чтобы текст не копился.
+        if (sinceCommit >= RATE * 2 * 20) { sinceCommit = 0; up.send(JSON.stringify({ type: 'input_audio_buffer.commit' })); }
+      }
       else if (pending.length < 50) pending.push(Buffer.from(data));
       return;
     }
     let m; try { m = JSON.parse(data.toString()); } catch { return; }
-    if (m.type === 'commit' && ready && sinceCommit >= MIN_COMMIT_BYTES) { sinceCommit = 0; up.send(JSON.stringify({ type: 'input_audio_buffer.commit' })); }
+    if (m.type === 'commit' && ready && up.readyState === WebSocket.OPEN && sinceCommit >= MIN_COMMIT_BYTES) { sinceCommit = 0; up.send(JSON.stringify({ type: 'input_audio_buffer.commit' })); }
   });
   client.on('close', () => end(1000, 'клиент ушёл'));
   client.on('error', () => end(1011, 'ошибка клиента'));

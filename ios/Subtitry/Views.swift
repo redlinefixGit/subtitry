@@ -1,6 +1,11 @@
 import SwiftUI
 import WebKit
 
+private let paper = Color(red: 1, green: 0.992, blue: 0.969)
+private let ink = Color(red: 0.067, green: 0.067, blue: 0.067)
+private let soft = Color(red: 0.953, green: 0.937, blue: 0.890)
+private let accent = Color(red: 0.094, green: 0.275, blue: 0.82)
+
 struct WebScreen: UIViewRepresentable {
     @EnvironmentObject var model: AppModel
 
@@ -12,58 +17,119 @@ struct WebScreen: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 }
 
+/// Пока страница загружается, вместо белого экрана — спокойная заставка.
+struct LoadingView: View {
+    var body: some View {
+        ZStack {
+            paper.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Image(systemName: "captions.bubble.fill")
+                    .font(.system(size: 54, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text("Субтитры").font(.title.bold()).foregroundStyle(ink)
+                ProgressView().padding(.top, 6)
+            }
+        }
+    }
+}
+
 /// Первый запуск: переносим настройки (комната, сервер звонка, распознавание) с компьютера.
 struct SetupView: View {
     @EnvironmentObject var model: AppModel
     @State private var code = ""
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Субтитры").font(.largeTitle.bold())
-                Text("Чтобы телефон звонил, когда вам звонит дед, перенесите сюда настройки с компьютера.")
-                    .font(.title3)
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("На компьютере откройте страницу для внука.", systemImage: "1.circle.fill")
-                    Label("Нажмите «Настройки для приложения на iPhone» — они скопируются.", systemImage: "2.circle.fill")
-                    Label("Здесь нажмите «Вставить». Буфер обмена у Mac и iPhone общий.", systemImage: "3.circle.fill")
-                }
-                .font(.body)
+        ZStack {
+            paper.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Image(systemName: "captions.bubble.fill")
+                            .font(.system(size: 44, weight: .semibold))
+                            .foregroundStyle(accent)
+                        Text("Субтитры").font(.largeTitle.bold()).foregroundStyle(ink)
+                        Text("Чтобы телефон звонил, когда вам звонит дед, перенесите сюда настройки с компьютера.")
+                            .font(.title3)
+                            .foregroundStyle(ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
-                Button {
-                    if let text = UIPasteboard.general.string { code = text; model.importSettings(text) }
-                    else { model.setupError = "Буфер обмена пуст. Скопируйте настройки на компьютере." }
-                } label: {
-                    Label("Вставить настройки", systemImage: "doc.on.clipboard").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(model.importing)
+                    VStack(alignment: .leading, spacing: 14) {
+                        step(1, "На компьютере откройте страницу внука и нажмите кнопку настроек справа вверху.")
+                        step(2, "Внизу нажмите «Скопировать настройки для iPhone».")
+                        step(3, "Здесь нажмите «Вставить». Буфер обмена у Mac и iPhone общий.")
+                    }
+                    .padding(18)
+                    .background(soft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                TextField("или вставьте вручную: subs1:…", text: $code, axis: .vertical)
-                    .lineLimit(2...4)
-                    .textFieldStyle(.roundedBorder)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onSubmit { model.importSettings(code) }
-                if !code.isEmpty {
-                    Button("Применить") { model.importSettings(code) }.disabled(model.importing)
-                }
+                    // Системная кнопка вставки: iOS не спрашивает «Разрешить вставку?», текст приходит сразу.
+                    Group {
+                        if model.importing {
+                            HStack(spacing: 10) { ProgressView().tint(.white); Text("Проверяю настройки…") }
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 58)
+                                .background(accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        } else {
+                            PasteButton(payloadType: String.self) { items in
+                                DispatchQueue.main.async {
+                                    fieldFocused = false
+                                    let text = items.first ?? ""
+                                    if text.isEmpty { model.setupError = "Буфер обмена пуст. Скопируйте настройки на компьютере." }
+                                    else { code = text; model.importSettings(text) }
+                                }
+                            }
+                            .labelStyle(.titleAndIcon)
+                            .font(.title3.weight(.semibold))
+                            .tint(accent)
+                            .buttonBorderShape(.roundedRectangle(radius: 18))
+                            .controlSize(.extraLarge)
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
 
-                if model.importing { ProgressView("Проверяю настройки…") }
-                if let error = model.setupError {
-                    Text(error).foregroundStyle(.red)
+                    if let error = model.setupError {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Или вставьте код вручную").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        TextField("subs1:…", text: $code, axis: .vertical)
+                            .lineLimit(2...4)
+                            .font(.callout.monospaced())
+                            .padding(12)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(soft, lineWidth: 1.5))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($fieldFocused)
+                            .submitLabel(.done)
+                            .onSubmit { model.importSettings(code) }
+                        if !code.isEmpty && !model.importing {
+                            Button("Применить") { fieldFocused = false; model.importSettings(code) }
+                                .font(.body.weight(.semibold))
+                        }
+                    }
                 }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 32)
             }
-            .padding(24)
+            .scrollDismissesKeyboard(.interactively)
         }
-        // Страница грузится в невидимом окне и сохраняет настройки у себя.
-        .background(HiddenWeb().frame(width: 1, height: 1).opacity(0.01))
     }
-}
 
-private struct HiddenWeb: UIViewRepresentable {
-    @EnvironmentObject var model: AppModel
-    func makeUIView(context: Context) -> WKWebView { model.webView }
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(n)")
+                .font(.callout.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(accent, in: Circle())
+            Text(text).font(.body).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }

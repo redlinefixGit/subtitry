@@ -15,12 +15,17 @@ REPO=https://github.com/redlinefixGit/subtitry.git
 [ -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ] || { echo "Нет сертификата для $DOMAIN: сначала ставится TURN (setup-turn.sh)"; exit 1; }
 
 # --- 1. Пакеты и код ---------------------------------------------------------
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get install -y -q nodejs npm git
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1
+# Пакеты ставим только при первом запуске: повторная установка может перезапустить coturn и оборвать звонки.
+node_ok() { command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ]; }
+if ! node_ok || ! command -v npm >/dev/null || ! command -v git >/dev/null; then
+  apt-get update -q
+  apt-get install -y -q nodejs npm git
+fi
+node_ok || { echo "Нужен Node.js 18 или новее, установлен $(node -v 2>/dev/null || echo 'никакой')"; exit 1; }
 id subtitry >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin subtitry
-if [ -d "$APP/.git" ]; then git -C "$APP" pull -q --ff-only; else git clone -q "$REPO" "$APP"; fi
-( cd "$APP/server" && npm install --omit=dev --no-audit --no-fund )
+if [ -d "$APP/.git" ]; then git -C "$APP" fetch -q origin && git -C "$APP" reset -q --hard origin/main; else git clone -q "$REPO" "$APP"; fi
+( cd "$APP/server" && npm ci --omit=dev --no-audit --no-fund )
 
 # --- 2. Ключи (создаются один раз) -------------------------------------------
 mkdir -p /etc/subtitry "$CERTS"
@@ -95,7 +100,7 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 systemctl enable subtitry-server
-ufw allow "$PORT/tcp"
+if command -v ufw >/dev/null; then ufw allow "$PORT/tcp"; fi
 /etc/letsencrypt/renewal-hooks/deploy/subtitry.sh
 sleep 2
 

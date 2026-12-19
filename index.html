@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#fffdf7">
 <title>Субтитры разговора</title>
 <script src="config.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -16,8 +16,8 @@
    COLOUR/TYPE: тёплый белый + почти чёрный, синий акцент, зелёный только у звонка; системный шрифт.
    LAYOUT: узкая шапка со статусом, лента текста, внизу одна строка управления.
            Всё редкое (ссылка, серверы, шрифты) убрано в выдвижную панель настроек. */
-:root{color-scheme:light;--bg:#fffdf7;--ink:#111;--mute:#6b6b6b;--line:#e9e4d6;--soft:#f3efe3;--acc:#1846d1;--accInk:#fff;--ok:#11823b;--bad:#c2261d;--card:#fff;--fs:34px;--shadow:0 12px 44px rgba(30,25,10,.2)}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f14;--ink:#f4f1e8;--mute:#9a9a9a;--line:#262a33;--soft:#1c212b;--acc:#6f9bff;--accInk:#08101f;--ok:#2fae62;--bad:#e5554a;--card:#161a22;--shadow:0 12px 44px rgba(0,0,0,.65)}
+:root{color-scheme:light;--bg:#fffdf7;--ink:#111;--mute:#6b6b6b;--line:#e9e4d6;--soft:#f3efe3;--acc:#1846d1;--accInk:#fff;--ok:#11823b;--bad:#c2261d;--warn:#b7791f;--card:#fff;--fs:34px;--shadow:0 12px 44px rgba(30,25,10,.2)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f14;--ink:#f4f1e8;--mute:#9a9a9a;--line:#262a33;--soft:#1c212b;--acc:#6f9bff;--accInk:#08101f;--ok:#2fae62;--bad:#e5554a;--warn:#d69e2e;--card:#161a22;--shadow:0 12px 44px rgba(0,0,0,.65)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
@@ -34,7 +34,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .hide{display:none!important}
 .icon{width:48px;min-width:48px;padding:0;display:inline-grid;place-items:center}
-.icon svg,#bSend svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 [data-page=read] .sayonly{display:none!important}
 .nearonly{display:none}
 [data-mode=near] .nearonly{display:inline-block}
@@ -44,8 +44,11 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .bar{display:flex;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px 18px;border-bottom:1px solid var(--line);background:var(--bg);flex:none;min-height:68px}
 .bar button{min-width:48px;min-height:48px;padding:0 12px;font-size:18px}
 .st{flex:1;font-size:17px;font-weight:600;display:flex;align-items:center;gap:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dot{width:12px;height:12px;margin-left:4px;border-radius:50%;background:var(--bad);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--bad) 20%,transparent)}
-.dot.on{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 20%,transparent)}
+#stx{overflow:hidden;text-overflow:ellipsis}
+.dot{width:12px;height:12px;margin-left:4px;border-radius:50%;background:var(--bad);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--bad) 20%,transparent);transition:background-color .3s}
+.dot.on{background:#a8a39a;box-shadow:0 0 0 4px rgba(168,163,154,.22)}
+.dot.peer{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 20%,transparent)}
+.dot.wait{background:var(--warn);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}
 #feed{flex:1;overflow-y:auto;padding:16px 18px 30px;font-size:var(--fs);line-height:1.3;overscroll-behavior:contain}
 .msg{margin:0 0 .55em;padding-bottom:.35em;border-bottom:1px solid var(--line);color:var(--mute);transition:color .3s}
 .msg .who{display:block;font-size:max(15px,calc(var(--fs)*.45));font-weight:700;letter-spacing:.01em;color:var(--acc)}
@@ -55,7 +58,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .empty{color:var(--mute);font-size:calc(var(--fs)*.75);text-align:center;margin-top:20vh;text-wrap:balance}
 [data-page=say] .empty{font-size:21px;margin-top:16vh;line-height:1.4}
 .empty small{display:block;font-size:15px;margin-top:12px}
-#down{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 170px);background:var(--acc);color:var(--accInk);font-size:18px;border-radius:26px;box-shadow:var(--shadow)}
+#down{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 170px);background:var(--acc);color:var(--accInk);font-size:18px;border-radius:26px;box-shadow:var(--shadow);z-index:3}
 [data-page=read] #down{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 /* нижняя строка управления (страница внука) */
 .foot{flex:none;border-top:1px solid var(--line);padding:12px 12px max(12px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
@@ -80,6 +83,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .sec p{margin:0 0 12px;font-size:15px;line-height:1.4;color:var(--mute)}
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;font-size:17px}
 .val{flex:1;color:var(--ink);font-size:16px;overflow:hidden;text-overflow:ellipsis}
+.val.okv{color:var(--ok)}.val.badv{color:var(--bad)}
 .panel button{min-height:44px;font-size:16px;padding:0 16px;border-radius:12px;flex:none}
 .panel .icon{width:44px;min-width:44px;padding:0;border-radius:50%}
 .panel input{min-height:48px;font-size:17px;border-radius:12px}
@@ -89,18 +93,28 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .linkbox{font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;user-select:all;margin-bottom:10px}
 .tbox{margin-top:10px;display:grid;gap:8px}
 .note{font-size:15px;line-height:1.4;color:var(--mute)}
+.dbg{font-size:13px;line-height:1.4;color:var(--mute);margin-top:8px;font-variant-numeric:tabular-nums}
 /* звонок */
 .vid{position:relative;flex:none;height:42vh;background:#000}
+@media (min-width:700px){[data-page=say] .vid{height:56vh}}
 .vid #rv{width:100%;height:100%;object-fit:contain;background:#000;display:block}
 .vid #lv{position:absolute;right:12px;bottom:12px;width:28%;max-width:170px;border-radius:14px;border:2px solid rgba(255,255,255,.9);background:#222;box-shadow:0 6px 20px rgba(0,0,0,.4)}
-.ring{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:32px;padding:24px;text-align:center}
+.vid #lv.off{opacity:.25}
+.ctl{position:absolute;left:12px;bottom:12px;display:flex;gap:10px}
+.ctl button{width:52px;height:52px;min-height:52px;padding:0;border-radius:50%;background:rgba(20,20,20,.55);color:#fff;display:grid;place-items:center;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.ctl button.off{background:#fff;color:#111}
+.vnote{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(20,20,20,.6);color:#fff;font-size:15px;font-weight:600;padding:6px 12px;border-radius:999px;white-space:nowrap}
+.ring{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;text-align:center}
+[data-page=read] .ring{animation:flash 1.2s ease-in-out infinite}
+@keyframes flash{50%{background:color-mix(in srgb,var(--ok) 16%,var(--bg))}}
 .rava{width:112px;height:112px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:52px}
 .rwho{font-size:46px;font-weight:700;line-height:1.1}
 .ans{width:min(70vw,300px);height:min(70vw,300px);border-radius:50%;background:var(--ok);color:#fff;font-size:42px;animation:pulse 1.4s infinite}
+.decl{min-height:60px;padding:0 28px;font-size:20px;border-radius:30px;color:var(--bad)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 45%,transparent)}70%{box-shadow:0 0 0 34px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @keyframes up{from{transform:translateY(28px);opacity:0}}
 @keyframes fade{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){.msg{transition:none}.ans,.sheet,.panel{animation:none}button{transition:none}}
+@media (prefers-reduced-motion:reduce){.msg{transition:none}.ans,.sheet,.panel,[data-page=read] .ring{animation:none}button{transition:none}}
 </style>
 </head>
 <body data-page="read">
@@ -118,77 +132,107 @@ p.lead{color:var(--mute);margin:0 0 24px}
     <button class="sayonly nearonly" id="bMinus" aria-label="Мельче">А−</button>
     <button class="sayonly nearonly" id="bPlus" aria-label="Крупнее">А+</button>
     <button class="sayonly nearonly" id="bTheme" aria-label="Тёмный или светлый фон">Фон</button>
-    <button class="sayonly icon hide" id="bGear" aria-label="Настройки"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
-    <button class="sayonly hide" id="bHome" aria-label="Выход">✕</button>
+    <button class="sayonly icon hide" id="bGear" aria-label="Настройки"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   </div>
-  <div id="vid" class="vid hide"><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video></div>
+  <div id="vid" class="vid hide">
+    <video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video>
+    <div id="vnote" class="vnote hide"></div>
+    <div class="ctl sayonly" id="ctl">
+      <button id="cMic" aria-label="Выключить микрофон"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16" style="display:none"/></svg></button>
+      <button id="cCam" aria-label="Выключить камеру"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3"/><path class="slash" d="M3 3l18 18" style="display:none"/></svg></button>
+      <button id="cFlip" class="hide" aria-label="Другая камера"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
+    </div>
+  </div>
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
   <button id="down" class="hide">↓ Вниз</button>
   <div id="sheet" class="sheet hide"><div class="panel" role="dialog" aria-label="Настройки"><div class="shead"><b>Настройки</b><button id="bClose" class="icon" aria-label="Закрыть">✕</button></div><div id="shareBox"></div></div></div>
-  <div id="ring" class="ring hide"><div class="rava" aria-hidden="true">📞</div><div class="rwho" id="rwho">Звонит внук</div><button id="bAns" class="ans">Ответить</button></div>
+  <div id="ring" class="ring hide"><div class="rava" aria-hidden="true">📞</div><div class="rwho" id="rwho">Звонит внук</div><button id="bAns" class="ans">Ответить</button><button id="bDecl" class="decl">Отклонить</button></div>
   <div class="rfoot hide" id="rfoot"><button id="bBack">📞 Позвонить внуку</button></div>
   <div class="foot hide" id="foot">
     <button class="callb hide" id="bCall">📞 Позвонить деду</button>
     <button class="mic" id="bMic">🎤 Начать</button>
-    <input type="text" id="typed" placeholder="Написать текстом…" enterkeyhint="send">
-    <button id="bSend" class="pri" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <input type="text" id="typed" placeholder="Написать текстом…" enterkeyhint="send" autocomplete="off">
+    <button id="bSend" class="pri" aria-label="Отправить"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </div>
 </div>
 
 <script>
 {
 const $ = id => document.getElementById(id);
+const PAGE = document.body.dataset.page;
+// Страница деда и страница внука хранят свои настройки раздельно, даже если открыты в одном браузере.
+const NS = PAGE==='read' ? 'subs.r.' : 'subs.';
 const store = {
-  get(k, d){ try{ const v = localStorage.getItem('subs.'+k); return v===null? d : JSON.parse(v); }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem('subs.'+k, JSON.stringify(v)); }catch(e){} }
+  get(k, d){ try{ const v = localStorage.getItem(NS+k); return v===null? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(NS+k, JSON.stringify(v)); }catch(e){} }
 };
-const ME = store.get('me', null) || Math.random().toString(36).slice(2,10);
-store.set('me', ME);
+// Перенос со старой версии: у деда раньше всё лежало без отдельного префикса.
+if(PAGE==='read' && store.get('lastRoom', null)===null){
+  try{ ['lastRoom','fs','turn','srv'].forEach(k => { const v = localStorage.getItem('subs.'+k); if(v!==null) localStorage.setItem(NS+k, v); }); }catch(e){}
+}
+// Свой номер у каждой открытой вкладки: две вкладки одного браузера видят друг друга.
+const ME = Math.random().toString(36).slice(2,10);
+const now = () => Date.now();
 
 /* ---------- Мини-клиент MQTT поверх WebSocket (без внешних библиотек) ---------- */
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const enc = new TextEncoder(), dec = new TextDecoder();
 function varLen(n){ const o=[]; do{ let b=n%128; n=Math.floor(n/128); if(n>0) b|=128; o.push(b);}while(n>0); return o; }
 function str(s){ const b=enc.encode(s); return [b.length>>8, b.length&255, ...b]; }
-function pkt(type, body){ return new Uint8Array([type, ...varLen(body.length), ...body]); }
+function pkt(type, body){ const h = [type, ...varLen(body.length)]; const o = new Uint8Array(h.length+body.length); o.set(h); o.set(body, h.length); return o; }
 class Link {
-  constructor(url, topic, onMsg, onState){ this.url=url; this.topic=topic; this.onMsg=onMsg; this.onState=onState; this.up=false; this.buf=new Uint8Array(0); this.wait=1000; this.open(); }
+  constructor(url, topic, onMsg, onState, onUp){ Object.assign(this, {url, topic, onMsg, onState, onUp}); this.up=false; this.wait=1000; this.dead=false; this.open(); }
   open(){
+    if(this.dead) return;
+    clearTimeout(this.rt); clearTimeout(this.ackT);
+    this.buf = new Uint8Array(0); this.lastRx = now();
     let ws; try{ ws = new WebSocket(this.url, ['mqtt']); }catch(e){ return this.retry(); }
     this.ws = ws; ws.binaryType = 'arraybuffer';
     ws.onopen = () => {
       const cid = 'subs-'+ME+'-'+Math.random().toString(36).slice(2,6);
-      ws.send(pkt(0x10, [...str('MQTT'), 4, 2, 0, 30, ...str(cid)]));
+      ws.send(pkt(0x10, new Uint8Array([...str('MQTT'), 4, 2, 0, 60, ...str(cid)])));
+      // Брокер не ответил на подключение за 10 секунд — пробуем заново.
+      this.ackT = setTimeout(() => { if(!this.up) this.drop(); }, 10000);
     };
-    ws.onmessage = e => this.feed(new Uint8Array(e.data));
-    ws.onclose = () => { this.set(false); clearInterval(this.ping); this.retry(); };
+    ws.onmessage = e => { this.lastRx = now(); this.feed(new Uint8Array(e.data)); };
+    ws.onclose = () => { if(this.ws!==ws) return; this.set(false); clearInterval(this.ping); clearTimeout(this.ackT); this.retry(); };
     ws.onerror = () => { try{ ws.close(); }catch(e){} };
   }
-  retry(){ clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), this.wait); this.wait = Math.min(this.wait*2, 15000); }
+  drop(){ const ws = this.ws; if(!ws) return; try{ ws.close(); }catch(e){} if(ws.onclose) ws.onclose(); }
+  retry(){ if(this.dead) return; clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), this.wait); this.wait = Math.min(this.wait*2, 15000); }
+  // Проверка, жив ли канал: после сна телефона или смены сети сокет может «зависнуть» без ошибки.
+  check(force){
+    if(this.dead) return;
+    const stale = now() - this.lastRx;
+    if(!this.up){ if(force){ this.wait = 1000; if(this.ws && this.ws.readyState===1) return; clearTimeout(this.rt); this.open(); } return; }
+    if(stale > (force ? 25000 : 50000)) { this.wait = 1000; this.drop(); }
+  }
   set(v){ if(this.up!==v){ this.up=v; this.onState(); } }
   feed(chunk){
     const b = new Uint8Array(this.buf.length+chunk.length); b.set(this.buf); b.set(chunk, this.buf.length); this.buf = b;
     for(;;){
       if(this.buf.length<2) return;
       let len=0, mul=1, i=1, byte;
-      do{ if(i>=this.buf.length) return; byte=this.buf[i++]; len+=(byte&127)*mul; mul*=128; }while(byte&128);
+      do{ if(i>=this.buf.length) return; if(i>4) return this.drop(); byte=this.buf[i++]; len+=(byte&127)*mul; mul*=128; }while(byte&128);
       if(this.buf.length < i+len) return;
       const type=this.buf[0]>>4, body=this.buf.slice(i, i+len);
       this.buf = this.buf.slice(i+len);
       if(type===2){ // CONNACK
-        if(body[1]===0){
-          this.wait=1000; this.set(true);
-          this.ws.send(pkt(0x82, [0,1, ...str(this.topic), 0]));
-          this.ping = setInterval(() => { try{ this.ws.send(new Uint8Array([0xC0,0])); }catch(e){} }, 20000);
-        }
+        clearTimeout(this.ackT);
+        if(body[1]!==0) return this.drop();
+        this.wait=1000; this.set(true);
+        this.ws.send(pkt(0x82, new Uint8Array([0,1, ...str(this.topic), 0])));
+        clearInterval(this.ping);
+        this.ping = setInterval(() => { try{ this.ws.send(new Uint8Array([0xC0,0])); }catch(e){} }, 20000);
+        this.onUp();
       } else if(type===3){ // PUBLISH (QoS 0)
         const tl=(body[0]<<8)|body[1];
         this.onMsg(body.slice(2+tl));
       }
     }
   }
-  pub(bytes){ if(!this.up) return; try{ this.ws.send(pkt(0x30, [...str(this.topic), ...bytes])); }catch(e){} }
-  close(){ clearTimeout(this.rt); clearInterval(this.ping); if(this.ws){ this.ws.onclose=null; try{ this.ws.close(); }catch(e){} } }
+  pub(bytes){ if(!this.up) return; try{ this.ws.send(pkt(0x30, new Uint8Array([...str(this.topic), ...bytes]))); }catch(e){} }
+  close(){ this.dead = true; clearTimeout(this.rt); clearTimeout(this.ackT); clearInterval(this.ping); if(this.ws){ this.ws.onclose=null; try{ this.ws.close(); }catch(e){} } this.up = false; }
 }
 let links = [];
 const seen = new Set();
@@ -197,18 +241,32 @@ const seen = new Set();
 let KEY = null, RING = null, outQ = Promise.resolve(), inQ = Promise.resolve();
 async function roomKeys(r){
   const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-  const topic = [...(await h('subs-topic:'+r))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const hex = a => [...a].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const topic = hex(await h('subs-topic:'+r));
   const key = await crypto.subtle.importKey('raw', await h('subs-key:'+r), 'AES-GCM', false, ['encrypt','decrypt']);
-  const ring = [...(await h('subs-ring:'+r))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const ring = hex(await h('subs-ring:'+r));
   return {topic:'vee-subtitles/v2/'+topic, key, ring};
 }
+let upT = null;
 function bus(r){
   links.forEach(l => l.close()); links = []; KEY = null; RING = null;
   roomKeys(r).then(k => {
     if(room!==r || links.length) return;
     KEY = k.key; RING = k.ring; regDevice();
-    links = BROKERS.map(u => new Link(u, k.topic, onRaw, showState));
-  }).catch(() => { $('stx').textContent = 'Этот браузер не поддерживает шифрование. Откройте в Chrome.'; });
+    // Как только канал поднялся (в том числе после обрыва), сразу говорим «я здесь».
+    const onUp = () => { clearTimeout(upT); upT = setTimeout(announce, 600); };
+    links = BROKERS.map(u => new Link(u, k.topic, onRaw, showState, onUp));
+  }).catch(() => tell('Этот браузер не поддерживает шифрование. Откройте в Chrome.', 1e9));
+}
+function kick(force){ links.forEach(l => l.check(force)); }
+setInterval(() => kick(false), 10000);
+window.addEventListener('online', () => kick(true));
+document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible') kick(true); });
+async function seal(obj){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, KEY, enc.encode(JSON.stringify(obj))));
+  const out = new Uint8Array(12+ct.length); out.set(iv); out.set(ct, 12);
+  return out;
 }
 function onRaw(bytes){
   const key = KEY;
@@ -219,21 +277,30 @@ function onRaw(bytes){
   }).catch(() => {});
 }
 function send(obj){
-  obj.from = ME; obj.n = (obj.n||0);
-  const key = KEY, data = enc.encode(JSON.stringify(obj));
-  if(!key) return;
-  outQ = outQ.then(async () => {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, data));
-    const out = new Uint8Array(12+ct.length); out.set(iv); out.set(ct, 12);
-    links.forEach(l => l.pub(out));
-  }).catch(() => {});
+  obj.from = ME; obj.role = mode; if(!obj.id) obj.id = rid(); if(obj.v===undefined) obj.v = 0;
+  if(!KEY) return;
+  const snapshot = JSON.parse(JSON.stringify(obj));
+  outQ = outQ.then(async () => { const out = await seal(snapshot); links.forEach(l => l.pub(out)); }).catch(() => {});
+}
+const rid = () => Math.random().toString(36).slice(2,10);
+
+/* ---------- Кто на связи ----------
+   Обе стороны раз в 20 секунд говорят «я здесь»; собеседник считается на связи 60 секунд. */
+const peers = new Map();   // from -> {t, role}
+function announce(){
+  if(!mode || mode==='near') return;
+  send({k: mode==='read' ? 'hello' : 'here'});
+}
+setInterval(() => { if(links.some(l => l.up)) send({k:'here'}); showState(); }, 20000);
+function peerOnline(){
+  const want = mode==='read' ? 'say' : 'read';
+  for(const p of peers.values()) if(p.role===want && now()-p.t < 60000) return true;
+  return false;
 }
 
 /* ---------- Состояние и отрисовка ---------- */
 let mode = null, room = null, lines = new Map(), stick = true;
 function newRoom(){ const a=new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(x=>x.toString(16).padStart(2,'0')).join(''); }
-const PAGE = document.body.dataset.page;
 const fs = { v: store.get('fs', PAGE==='read' ? 40 : 34) };
 function applyFs(){ document.documentElement.style.setProperty('--fs', fs.v+'px'); }
 function applyTheme(){ document.documentElement.dataset.theme = store.get('theme','light'); }
@@ -242,7 +309,7 @@ applyFs(); applyTheme();
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function upsert(m){
   // m: {id, who, text, fin, mine, from}
-  if(!m.text || !m.text.trim()) return;
+  if(!m.text || !String(m.text).trim()) return;
   const isNew = !lines.has(m.id);
   const prev = lines.get(m.id);
   if(prev && prev.fin && !m.fin) return;            // не откатываем готовую фразу
@@ -253,18 +320,19 @@ function upsert(m){
     el.innerHTML = '<span class="who"></span><span class="tx"></span>';
     $('feed').appendChild(el);
     $('empty') && $('empty').remove();
-    if(!m.mine && mode==='read'){ try{ navigator.vibrate && navigator.vibrate(60); }catch(e){} }
+    if(!m.mine && mode==='read') buzz([60]);
   }
-  el.querySelector('.who').textContent = m.who || '';
-  el.querySelector('.tx').textContent = m.text.trim();
+  el.querySelector('.who').textContent = String(m.who || '').slice(0,40);
+  el.querySelector('.tx').textContent = String(m.text).trim().slice(0,2000);
   el.classList.toggle('tmp', !m.fin);
   el.classList.toggle('mine', !!m.mine);
   // «последняя» — только последние 2 чужие строки яркие
   const all = [...document.querySelectorAll('.msg:not(.mine)')];
   all.forEach((x,i) => x.classList.toggle('last', i >= all.length-2));
   while($('feed').children.length > 300) $('feed').firstElementChild.remove();
+  while(lines.size > 400) lines.delete(lines.keys().next().value);
   if(stick) $('feed').scrollTop = $('feed').scrollHeight;
-  if(isNew && m.fin) saveHist();
+  if(m.fin && (!prev || !prev.fin)) saveHist();   // в историю — каждая строка, как только она готова
 }
 function saveHist(){ if(mode==='say') store.set('hist.'+room, [...lines.values()].filter(x=>x.fin).slice(-30)); }
 $('feed').addEventListener('scroll', () => {
@@ -273,58 +341,99 @@ $('feed').addEventListener('scroll', () => {
 });
 $('down').onclick = () => { stick=true; $('feed').scrollTop=$('feed').scrollHeight; $('down').classList.add('hide'); };
 
+// Вибрация. В приложении деда — средствами телефона: браузер без касания экрана её не даёт.
+function buzz(p){
+  try{ if(window.SubtitryAndroid){ SubtitryAndroid.vibrate(JSON.stringify(p)); return; } }catch(e){}
+  try{ navigator.vibrate && navigator.vibrate(p); }catch(e){}
+}
+function nativeRing(on){ try{ window.SubtitryAndroid && SubtitryAndroid.ring(!!on); }catch(e){} }
+
 function onWire(m){
-  if(!m || m.from===ME) return;
+  if(!m || typeof m!=='object' || m.from===ME) return;
   const key = m.k+':'+m.id+':'+m.v+':'+(m.from||'');
   if(seen.has(key)) return; seen.add(key); if(seen.size>2000) seen.clear();
-  if(m.k==='line') upsert({id:m.id, who:m.who, text:m.text, fin:m.fin, from:m.from});
-  else if(m.k==='hello' && mode==='say'){
-    const h=[...lines.values()].filter(x=>x.fin && !x.remote).slice(-15);
-    send({k:'sync', id:Math.random().toString(36).slice(2), v:0, lines:h.map(x=>({id:x.id, who:x.who, text:x.text}))});
-    const rf = store.get('rfs.'+room, null); if(rf) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:rf});
-    sendTurn();
-    peers.add(m.from); showState();
+  if(m.from && (m.role==='say' || m.role==='read')){
+    const was = peerOnline(), known = peers.get(m.from);
+    peers.set(m.from, {t:now(), role:m.role});
+    // Новый собеседник появился — сразу отвечаем «я здесь», не дожидаясь очередных 20 секунд.
+    if((!known || now()-known.t > 60000) && m.role!==mode && m.k!=='hello'){ clearTimeout(upT); upT = setTimeout(() => send({k:'here'}), 400); }
+    if(peers.size > 50) peers.delete(peers.keys().next().value);
+    if(!was) showState();
   }
-  else if(m.k==='turn' && mode==='read'){ store.set('turn', cleanTurn(m.cfg)); store.set('srv', cleanHost(m.srv)); }
+  if(m.k==='line') upsert({id:String(m.id), who:m.who, text:m.text, fin:m.fin, from:m.from});
+  else if(m.k==='hello' && mode==='say') sendSync();
+  else if(m.k==='cfg' && mode==='read') applyCfg(m);
+  else if(m.k==='turn' && mode==='read') applyCfg({turn:m.cfg||undefined, srv:m.srv||undefined});   // от старой версии страницы внука
+  else if(m.k==='fs' && mode==='read') applyCfg({fs:m.px});
   else if(m.k==='want' && mode==='say') onWant(m);
   else if(m.k==='unwant' && mode==='say') hideIncoming();
+  else if(m.k==='decline' && mode==='read'){ if(out.on) wantStop('Внук сейчас не может ответить'); }
   else if(m.k==='ring'||m.k==='ans'||m.k==='sdp'||m.k==='bye') onCall(m);
-  else if(m.k==='fs' && mode==='read'){ fs.v = Math.max(18, Math.min(90, +m.px||40)); store.set('fs', fs.v); applyFs(); }
-  else if(m.k==='sync' && mode==='read') (m.lines||[]).forEach(x => { if(!lines.has(x.id)) upsert({...x, fin:true}); });
-  if(m.from) { peers.add(m.from); showState(); }
+  else if(m.k==='sync' && mode==='read') (m.lines||[]).slice(-30).forEach(x => { if(x && !lines.has(String(x.id))) upsert({id:String(x.id), who:x.who, text:x.text, fin:true}); });
 }
-const peers = new Set();
+// Внук отвечает деду всем, что тому нужно: недавний текст, шрифт, сервер звонка.
+function sendSync(){
+  const h=[...lines.values()].filter(x=>x.fin).slice(-15);
+  send({k:'sync', lines:h.map(x=>({id:x.id, who:x.who, text:x.text}))});
+  sendCfg();
+}
+// Настройки уходят деду, только если они на этом устройстве заданы: пустые значения не стирают
+// то, что пришло с другого устройства внука. У каждой настройки есть время, побеждает свежая.
+function sendCfg(extra){
+  const m = {k:'cfg'};
+  const t = cleanTurn(store.get('turn', null)), tAt = store.get('turnAt', 0);
+  if(t) Object.assign(m, {turn:t, turnAt:tAt});
+  const c = sttCfg(); if(c) m.srv = c.host;
+  const rf = store.get('rfs.'+room, null); if(rf) Object.assign(m, {fs:rf, fsAt:store.get('rfsAt.'+room, 0)});
+  Object.assign(m, extra||{});
+  if(Object.keys(m).length > 1) send(m);
+}
+function applyCfg(m){
+  if(m.turn===false && (+m.turnAt||0) >= store.get('turnAt', 0)){ store.set('turn', null); store.set('turnAt', +m.turnAt||now()); }
+  else if(m.turn && typeof m.turn==='object' && (+m.turnAt||0) >= store.get('turnAt', 0)){ const t = cleanTurn(m.turn); if(t){ store.set('turn', t); store.set('turnAt', +m.turnAt||0); } }
+  const s = cleanHost(m.srv); if(s) store.set('srv', s);
+  if(m.fs!==undefined && (+m.fsAt||0) >= store.get('fsAt', 0)){ fs.v = Math.max(18, Math.min(90, +m.fs||40)); store.set('fs', fs.v); store.set('fsAt', +m.fsAt||0); applyFs(); }
+}
+// Короткое сообщение в строке статуса (ошибка, «звонок завершён»): держится заданное время,
+// и периодическое обновление статуса его не затирает.
+let flash = {msg:'', until:0};
+function tell(msg, ms){ flash = {msg:String(msg), until:now()+(ms||6000)}; showState(); }
+function untell(msg){ if(flash.msg===msg){ flash.until = 0; showState(); } }
 function showState(){
-  const on = links.some(l => l.up);
-  $('dot').classList.toggle('on', mode==='near' ? !!rec.on : on);
+  const on = links.some(l => l.up), peer = peerOnline();
+  const d = $('dot');
+  d.className = 'dot' + (mode==='near' ? (rec.on ? ' peer' : '') : !on ? '' : (call.state!=='idle' || out.on) ? ' wait' : peer ? ' peer' : ' on');
+  if(call.state==='live') d.className = 'dot peer';
+  if(flash.msg && now() < flash.until){ $('stx').textContent = flash.msg; return; }
   if(mode==='near'){ $('stx').textContent = rec.on ? 'Слушаю вокруг' : 'Пауза'; return; }
   if(!on){ $('stx').textContent = 'Нет связи… пробую снова'; return; }
   if(out.on && call.state==='idle'){ $('stx').textContent = 'Звоню внуку…'; return; }
-  const cs = {ringing: mode==='say' ? 'Звоню деду…' : 'Звонок', connecting:'Соединяю…', live:'Идёт разговор' + (mode==='say' && call.via ? ' ('+call.via+')' : '')}[call.state];
+  const cs = {ringing: mode==='say' ? 'Звоню деду…' : 'Звонок', connecting:'Соединяю…',
+              live: call.lost ? 'Связь прервалась, восстанавливаю…' : 'Идёт разговор' + (mode==='say' && call.via ? ' ('+call.via+')' : '')}[call.state];
   if(cs){ $('stx').textContent = cs; return; }
-  if(mode==='read') $('stx').textContent = peers.size ? 'На связи' : 'Жду собеседника';
-  else $('stx').textContent = peers.size ? 'Дед на связи' : 'Деда пока нет';
+  if(mode==='read') $('stx').textContent = peer ? 'На связи' : 'Жду внука';
+  else $('stx').textContent = peer ? 'Дед на связи' : 'Деда пока нет';
 }
 
 /* ---------- Распознавание речи ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const android = /Android/i.test(navigator.userAgent);
 const rec = { on:false, r:null, cur:null, ver:0, lastSent:0, timer:null };
-function lineId(){ return ME+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
+function lineId(){ return ME+'-'+now().toString(36)+Math.random().toString(36).slice(2,5); }
 function emit(text, fin){
   if(!rec.cur) rec.cur = lineId();
   rec.ver++;
   const m = {id:rec.cur, who: mode==='say' ? store.get('name','Внук') : '', text, fin};
   upsert(m);
   if(mode==='say'){
-    const now = Date.now();
-    if(fin || now-rec.lastSent > 350){ rec.lastSent = now; send({k:'line', id:m.id, v:rec.ver, who:m.who, text, fin}); }
+    const t = now();
+    if(fin || t-rec.lastSent > 350){ rec.lastSent = t; send({k:'line', id:m.id, v:rec.ver, who:m.who, text, fin}); }
   }
   if(fin) rec.cur = null;
 }
 function startRec(){
   const useAi = mode==='say' && !!sttCfg();
-  if(!useAi && !SR){ $('stx').textContent='Этот браузер не умеет распознавать речь. Откройте в Chrome или включите распознавание через ИИ.'; return; }
+  if(!useAi && !SR){ tell('Этот браузер не умеет распознавать речь. Откройте в Chrome или включите распознавание через ИИ.', 10000); return; }
   rec.on = true; $('bMic').classList.add('on'); $('bMic').textContent = mode==='near' ? '⏸ Я говорю' : '■ Стоп';
   if(useAi) aiStart(); else loop();
   wake(); showState();
@@ -352,16 +461,28 @@ function loop(){
     if(tmp) emit(tmp, false);
   };
   r.onerror = e => {
-    if(e.error==='not-allowed' || e.error==='service-not-allowed'){ rec.on=false; stopRec(); $('stx').textContent='Нет доступа к микрофону. Разрешите его в настройках браузера.'; }
-    else if(e.error==='network'){ $('stx').textContent='Сервис распознавания недоступен (нет интернета?)'; }
+    if(e.error==='not-allowed' || e.error==='service-not-allowed'){ rec.on=false; stopRec(); tell('Нет доступа к микрофону. Разрешите его в настройках браузера.', 12000); }
+    else if(e.error==='network'){ tell('Сервис распознавания недоступен (нет интернета?)', 6000); }
   };
   r.onend = () => { if(rec.cur){ const t=lines.get(rec.cur); if(t) emit(t.text, true); } if(rec.on) setTimeout(loop, 200); };
   const tr = call.stream && call.state==='live' ? call.stream.getAudioTracks()[0] : null;
   try{ if(tr) r.start(tr); else r.start(); }catch(e){ setTimeout(loop, 500); }
 }
 let lock=null;
-async function wake(){ try{ if('wakeLock' in navigator && !lock){ lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null); } }catch(e){} }
+async function wake(){ try{ if('wakeLock' in navigator && !lock && document.visibilityState==='visible'){ lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null); } }catch(e){} }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && mode) wake(); });
+
+/* ---------- Общий звуковой контекст ----------
+   Один на страницу: браузеры (особенно Safari) разрешают звук только после касания экрана,
+   поэтому контекст «будим» при любом нажатии и потом используем и для субтитров, и для звонка. */
+let actx = null;
+function audioCtx(){
+  if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); actx.onstatechange = () => { ai.dbg.ctx = actx.state; }; }catch(e){ actx = null; } }
+  return actx;
+}
+function unlockAudio(){ const c = (actx || (mode==='say' ? audioCtx() : null)); if(c && c.state!=='running') c.resume().catch(()=>{}); }
+['touchend','click','keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, {passive:true, capture:true}));
+document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible') unlockAudio(); });
 
 /* ---------- Распознавание через ИИ (свой сервер, см. server/) ----------
    Звук микрофона идёт на сервер внука, тот пересылает его в сервис распознавания и
@@ -376,8 +497,9 @@ function cleanStt(c){
 }
 const sttCfg = () => cleanStt(store.get('stt', null));
 const sttUrl = c => (/^(localhost|127\.0\.0\.1)(:|$)/.test(c.host) ? 'ws://' : 'wss://') + c.host + '/stt';
-const ai = {on:false, ws:null, ready:false, ctx:null, src:null, node:null, sink:null, own:null, items:new Map(), quiet:0, voiced:false, wait:1000, rt:null, gen:0, hintT:null,
-  dbg:{ctx:'—', rate:0, via:'—', chunks:0, sent:0, ws:'—', err:''}};
+const httpBase = h => (/^(localhost|127\.0\.0\.1)(:|$)/.test(h) ? 'http://' : 'https://') + h;
+const ai = {on:false, ws:null, ready:false, src:null, node:null, sink:null, own:null, items:new Map(), quiet:0, voicedMs:0, voiced:false, floor:0.01, wait:1000, rt:null, gen:0, hintT:null, wl:null,
+  dbg:{ctx:'—', rate:0, via:'—', chunks:0, sent:0, ws:'—', err:'', level:0, peak:0}};
 // Приведение к 24 кГц моно PCM16 порциями по 100 мс. Один и тот же код работает и в AudioWorklet,
 // и в запасном ScriptProcessor: частоту устройства (44,1 или 48 кГц) не навязываем, Safari этого не любит.
 const PCM_CORE = `
@@ -400,11 +522,8 @@ class Pcm extends AudioWorkletProcessor{
   process(inp){ const c = inp[0] && inp[0][0]; if(c && c.length) this.push(c); return true; }
 }
 registerProcessor('pcm', Pcm);`], {type:'text/javascript'}));
-function aiResume(){ if(ai.ctx && ai.ctx.state!=='running') ai.ctx.resume().catch(()=>{}); }
-['touchend','click','keydown'].forEach(ev => document.addEventListener(ev, aiResume, {passive:true}));
-document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible') aiResume(); });
 async function aiStart(){
-  const g = ++ai.gen; ai.on = true; Object.assign(ai.dbg, {chunks:0, sent:0, err:'', ws:'—', via:'—', ctx:'—'});
+  const g = ++ai.gen; ai.on = true; Object.assign(ai.dbg, {chunks:0, sent:0, err:'', ws:'—', via:'—'});
   try{
     let tr = call.stream && call.state==='live' ? call.stream.getAudioTracks()[0] : null;
     if(!tr){
@@ -412,40 +531,41 @@ async function aiStart(){
       if(g!==ai.gen){ own.getTracks().forEach(t => t.stop()); return; }
       ai.own = own; tr = own.getAudioTracks()[0];
     }
-    const ctx = ai.ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const ctx = audioCtx(); if(!ctx) throw new Error('нет AudioContext');
     ai.dbg.rate = ctx.sampleRate; ai.dbg.ctx = ctx.state;
-    ctx.onstatechange = () => { ai.dbg.ctx = ctx.state; };
     ai.src = ctx.createMediaStreamSource(new MediaStream([tr]));
     // Узел обязательно доводим до выхода (через нулевую громкость): иначе Safari его не обрабатывает.
     const sink = ai.sink = ctx.createGain(); sink.gain.value = 0; sink.connect(ctx.destination);
     let node = null;
     if(ctx.audioWorklet && window.AudioWorkletNode){
       try{
-        await ctx.audioWorklet.addModule(WORKLET);
+        if(!ai.wl) ai.wl = ctx.audioWorklet.addModule(WORKLET);
+        await ai.wl;
         if(g!==ai.gen) return;
         node = new AudioWorkletNode(ctx, 'pcm', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1]});
-        node.port.onmessage = e => aiChunk(e.data);
+        node.port.onmessage = e => { if(g===ai.gen) aiChunk(e.data); };
         ai.dbg.via = 'worklet';
-      }catch(e){ node = null; ai.dbg.err = 'worklet: ' + (e && e.message || e); }
+      }catch(e){ node = null; ai.wl = null; ai.dbg.err = 'worklet: ' + (e && e.message || e); }
     }
+    if(g!==ai.gen) return;
     if(!node){
       node = ctx.createScriptProcessor(4096, 1, 1);
-      const push = makePcm(ctx.sampleRate, (buf, rms) => aiChunk({pcm:buf, rms}));
+      const push = makePcm(ctx.sampleRate, (buf, rms) => { if(g===ai.gen) aiChunk({pcm:buf, rms}); });
       node.onaudioprocess = e => push(e.inputBuffer.getChannelData(0));
       ai.dbg.via = 'script';
     }
     ai.node = node;
     ai.src.connect(node); node.connect(sink);
-    aiResume();
+    unlockAudio();
     // Если звук так и не пошёл (iOS ждёт касания экрана), подсказываем.
     clearTimeout(ai.hintT);
-    ai.hintT = setTimeout(() => { if(g===ai.gen && ai.on && !ai.dbg.chunks) $('stx').textContent = 'Коснитесь экрана, чтобы пошли субтитры'; }, 2500);
+    ai.hintT = setTimeout(() => { if(g===ai.gen && ai.on && !ai.dbg.chunks) tell('Коснитесь экрана, чтобы пошли субтитры', 120000); }, 2500);
     aiOpen(g);
   }catch(e){
     if(g!==ai.gen) return;
     ai.dbg.err = String(e && (e.name+': '+e.message) || e);
     rec.on = false; stopRec();
-    $('stx').textContent = e && e.name==='NotAllowedError' ? 'Нет доступа к микрофону. Разрешите его в настройках браузера.' : 'Не удалось включить распознавание через ИИ';
+    tell(e && e.name==='NotAllowedError' ? 'Нет доступа к микрофону. Разрешите его в настройках.' : 'Не удалось включить распознавание через ИИ', 10000);
   }
 }
 function aiOpen(g){
@@ -456,29 +576,38 @@ function aiOpen(g){
   ws.onmessage = e => {
     if(g!==ai.gen) return;
     let m; try{ m = JSON.parse(e.data); }catch(x){ return; }
-    if(m.t==='ready'){ ai.ready = true; ai.wait = 1000; ai.dbg.ws = 'готов'; showState(); }
-    else if(m.t==='delta') aiText(m.id, m.text, false);
-    else if(m.t==='final') aiText(m.id, '', true);
-    else if(m.t==='error'){ ai.dbg.err = m.msg; $('stx').textContent = 'Распознавание: ' + m.msg; }
+    if(m.t==='ready'){ ai.ready = true; ai.wait = 1000; ai.dbg.ws = 'готов'; ai.dbg.err = ''; if(/^Нет связи с сервером|^Сервер распознавания занят/.test(flash.msg)) flash.until = 0; showState(); }
+    else if(m.t==='delta') aiText(m.id, String(m.text||''), false);
+    else if(m.t==='final') aiFinal(m.id, String(m.text||''));
+    else if(m.t==='error'){ ai.dbg.err = String(m.msg||'').slice(0,200); tell('Распознавание: ' + ai.dbg.err, 8000); }
   };
   ws.onclose = e => {
     if(g!==ai.gen) return;
     ai.ready = false; aiFlushAll(); ai.dbg.ws = 'закрыт ('+e.code+')';
-    if(e.code===4001){ rec.on = false; stopRec(); $('stx').textContent = 'Сервер распознавания не принял ключ доступа'; return; }
-    if(e.code===4003) $('stx').textContent = 'Сервер распознавания занят, пробую снова';
-    else $('stx').textContent = 'Нет связи с сервером распознавания, пробую снова';
+    if(e.code===4001){ rec.on = false; stopRec(); tell('Сервер распознавания не принял ключ доступа', 15000); return; }
+    tell(e.code===4003 ? 'Сервер распознавания занят, пробую снова' : 'Нет связи с сервером распознавания, пробую снова', 5000);
     aiRetry(g);
   };
   ws.onerror = () => { try{ ws.close(); }catch(e){} };
 }
 function aiRetry(g){ clearTimeout(ai.rt); ai.rt = setTimeout(() => { if(g===ai.gen && rec.on) aiOpen(g); }, ai.wait); ai.wait = Math.min(ai.wait*2, 15000); }
 function aiChunk(d){
-  if(!ai.dbg.chunks++ && $('stx').textContent==='Коснитесь экрана, чтобы пошли субтитры') showState();
+  if(!ai.dbg.chunks++) untell('Коснитесь экрана, чтобы пошли субтитры');
   if(!ai.ready || !ai.ws || ai.ws.readyState!==1) return;
   ai.ws.send(d.pcm); ai.dbg.sent++;
-  // пауза в речи закрывает фразу: сервис отдаёт её окончательный вариант
-  if(d.rms < 0.012) ai.quiet += 100; else { ai.quiet = 0; ai.voiced = true; }
-  if(ai.voiced && ai.quiet >= 700){ ai.voiced = false; ai.quiet = 0; ai.ws.send(JSON.stringify({type:'commit'})); }
+  // Порог тишины подстраивается под шум вокруг (телевизор, улица): фон ниже порога, голос выше.
+  const r = d.rms || 0;
+  ai.dbg.level = r; ai.dbg.peak = Math.max(ai.dbg.peak*0.97, r);
+  if(r < ai.floor) ai.floor = ai.floor*0.7 + r*0.3; else ai.floor = Math.min(0.05, ai.floor*1.003 + 0.00002);
+  const thr = Math.max(0.006, Math.min(0.06, ai.floor*2.6));
+  if(r < thr) ai.quiet += 100; else { ai.quiet = 0; ai.voiced = true; }
+  if(ai.voiced) ai.voicedMs += 100;
+  // Слова приходят и без этого; закрытие фразы на паузе даёт окончательный, выверенный текст.
+  // При сплошной речи без пауз фразу закрываем не реже чем раз в 15 секунд.
+  if(ai.voiced && (ai.quiet >= 700 || ai.voicedMs >= 15000)){
+    ai.voiced = false; ai.quiet = 0; ai.voicedMs = 0;
+    ai.ws.send(JSON.stringify({type:'commit'}));
+  }
 }
 // Слова приходят по одному. Законченные предложения показываем отдельными строками.
 function aiText(id, add, end){
@@ -489,6 +618,11 @@ function aiText(id, add, end){
   if(end){ if(rest) emit(rest, true); ai.items.delete(id); }
   else if(rest) emit(rest, false);
 }
+// Окончательный текст: если промежуточных слов не было (потерялись), показываем его целиком.
+function aiFinal(id, text){
+  if(ai.items.has(id)) aiText(id, '', true);
+  else if(text.trim()){ aiText(id, text.trim()+' ', false); aiText(id, '', true); }
+}
 function aiFlushAll(){ [...ai.items.keys()].forEach(id => aiText(id, '', true)); }
 function aiStop(){
   if(!ai.on) return;
@@ -497,9 +631,10 @@ function aiStop(){
   clearTimeout(ai.hintT);
   try{ ai.src && ai.src.disconnect(); }catch(e){}
   try{ ai.node && ai.node.disconnect(); }catch(e){}
-  try{ ai.ctx && ai.ctx.close(); }catch(e){}
+  try{ ai.sink && ai.sink.disconnect(); }catch(e){}
+  if(ai.node) ai.node.onaudioprocess = null;
   if(ai.own) ai.own.getTracks().forEach(t => t.stop());
-  ai.src = ai.node = ai.sink = ai.ctx = ai.own = null; ai.quiet = 0; ai.voiced = false;
+  ai.src = ai.node = ai.sink = ai.own = null; ai.quiet = 0; ai.voiced = false; ai.voicedMs = 0;
   aiFlushAll();
 }
 
@@ -508,7 +643,7 @@ const STUN = [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:193
 /* Свой TURN-сервер: внук вводит его на say.html, деду он приходит по зашифрованному каналу комнаты.
    В репозитории логина и пароля нет: они лежат только в браузерах. */
 function cleanTurn(c){
-  if(!c) return null;
+  if(!c || typeof c!=='object') return null;
   const host = String(c.host||'').trim().toLowerCase().replace(/^[a-z]+:(\/\/)?/,'').replace(/[:\/?].*$/,'');
   if(!/^[a-z0-9.-]{3,100}$/.test(host)) return null;
   return {host, user:String(c.user||'').trim().slice(0,100), pass:String(c.pass||'').trim().slice(0,200)};
@@ -520,11 +655,10 @@ function turnServers(c, tlsOnly, plainOnly){
   if(!tlsOnly) u.push('turn:'+c.host+':3478?transport=udp', 'turn:'+c.host+':3478?transport=tcp');
   return [{urls:u, username:c.user, credential:c.pass}];
 }
-const iceServers = () => STUN.concat(window.TURN||[], turnServers(cleanTurn(store.get('turn', null))));
-const call = {pc:null, sid:null, stream:null, state:'idle', ringT:null, tmo:null, lastRing:0, auto:false, via:''};
-const rid = () => Math.random().toString(36).slice(2,10);
+const myTurn = () => cleanTurn(store.get('turn', null));
+const iceServers = () => STUN.concat(window.TURN||[], turnServers(myTurn()));
+const call = {pc:null, sid:null, peer:null, stream:null, state:'idle', ringT:null, tmo:null, lostT:null, auto:false, via:'', busy:false, lost:false, restarts:0, bye:null, facing:'user', muted:false, camOff:false};
 function cleanHost(h){ h = String(h||'').trim().toLowerCase(); return /^[a-z0-9.-]{3,100}(:\d{2,5})?$/.test(h) ? h : null; }
-function sendTurn(){ const c = sttCfg(); send({k:'turn', id:rid(), v:0, cfg:cleanTurn(store.get('turn', null)), srv: c ? c.host : null}); }
 // Проверка сервера: собираем кандидатов только через релей и смотрим, выдал ли он адрес.
 async function relayOk(servers){
   let pc;
@@ -534,28 +668,53 @@ async function relayOk(servers){
     pc.onicecandidate = e => { if(e.candidate && / typ relay/.test(e.candidate.candidate)) ok = true; };
     pc.createDataChannel('t');
     await pc.setLocalDescription(await pc.createOffer());
-    const t0 = Date.now();
-    while(!ok && pc.iceGatheringState!=='complete' && Date.now()-t0 < 8000) await new Promise(r => setTimeout(r, 150));
+    const t0 = now();
+    while(!ok && pc.iceGatheringState!=='complete' && now()-t0 < 8000) await new Promise(r => setTimeout(r, 150));
     return ok;
   }catch(e){ return false; }
   finally{ try{ pc && pc.close(); }catch(e){} }
 }
-const csend = o => { o.id = rid(); o.v = 0; send(o); };
+const csend = o => send(o);
 async function getMedia(){
   const a = {echoCancellation:true, noiseSuppression:true, autoGainControl:true};
   try{ return await navigator.mediaDevices.getUserMedia({audio:a, video:{facingMode:'user', width:{ideal:640}, height:{ideal:480}}}); }
   catch(e){ return await navigator.mediaDevices.getUserMedia({audio:a}); }
 }
+const stopStream = s => { try{ s && s.getTracks().forEach(t => t.stop()); }catch(e){} };
 function newPC(){
   const pc = new RTCPeerConnection({iceServers:iceServers()});
   call.stream.getTracks().forEach(t => pc.addTrack(t, call.stream));
   pc.ontrack = e => { $('rv').srcObject = e.streams[0]; $('rv').play().catch(()=>{}); };
   pc.onconnectionstatechange = () => {
     if(pc!==call.pc) return;
-    if(pc.connectionState==='connected'){ setCall('live'); route(pc); }
-    else if(pc.connectionState==='failed') hangup(true, 'Не удалось соединиться');
+    const st = pc.connectionState;
+    if(st==='connected'){
+      clearTimeout(call.tmo); clearTimeout(call.lostT);
+      if(call.lost){ call.lost = false; showState(); }
+      if(call.state!=='live'){ setCall('live'); }
+      route(pc);
+    } else if(st==='disconnected' || st==='failed'){
+      if(call.state!=='live') { if(st==='failed') hangup(true, 'Не удалось соединиться'); return; }
+      lost(pc, st==='failed');
+    }
   };
   return pc;
+}
+// Связь посреди разговора прервалась (смена сети, туннель): пробуем восстановить, не сбрасывая звонок.
+function lost(pc, failed){
+  call.lost = true; showState();
+  if(mode==='say' && (failed || !call.lostT)) setTimeout(() => restartIce(pc), failed ? 0 : 4000);
+  if(!call.lostT) call.lostT = setTimeout(() => { if(call.pc===pc && pc.connectionState!=='connected') hangup(true, 'Связь потеряна'); }, 30000);
+}
+async function restartIce(pc){
+  if(call.pc!==pc || pc.connectionState==='connected' || call.restarts>=4) return;
+  call.restarts++;
+  try{
+    pc.restartIce && pc.restartIce();
+    await pc.setLocalDescription(await pc.createOffer({iceRestart:true}));
+    await gathered(pc);
+    if(call.pc===pc) csend({k:'sdp', sid:call.sid, t:'offer', restart:true, sdp:pc.localDescription.sdp});
+  }catch(e){}
 }
 // Как пошёл звонок: напрямую или через свой сервер (видно только внуку, для диагностики).
 async function route(pc){
@@ -570,235 +729,399 @@ async function route(pc){
     if(pc===call.pc){ call.via = via; showState(); }
   }catch(e){}
 }
-function gathered(pc){ return new Promise(res => { if(pc.iceGatheringState==='complete') return res(); const t=setTimeout(res, 4000); pc.addEventListener('icegatheringstatechange', () => { if(pc.iceGatheringState==='complete'){ clearTimeout(t); res(); } }); }); }
+// Сбор адресов для соединения. Если задан свой сервер, ждём его адрес (через него идёт связь из России).
+function gathered(pc){
+  return new Promise(res => {
+    if(pc.iceGatheringState==='complete') return res();
+    let relay = false, done = false;
+    const fin = () => { if(!done){ done = true; clearTimeout(t); res(); } };
+    const t = setTimeout(fin, myTurn() ? 8000 : 4000);
+    pc.addEventListener('icecandidate', e => { if(e.candidate && / typ relay/.test(e.candidate.candidate) && !relay){ relay = true; setTimeout(fin, 600); } });
+    pc.addEventListener('icegatheringstatechange', () => { if(pc.iceGatheringState==='complete') fin(); });
+  });
+}
+async function prepareBye(){
+  const sid = call.sid; if(!sid || !KEY) return;
+  try{ const b = await seal({k:'bye', sid, from:ME, role:mode, id:rid(), v:0}); if(call.sid===sid) call.bye = b; }catch(e){}
+}
 function setCall(st){
   const was = call.state; call.state = st;
+  if(st!=='idle' && was==='idle') flash.until = 0;   // старое сообщение не закрывает новый звонок
   $('vid').classList.toggle('hide', st==='idle' || (st==='ringing' && mode==='read'));
   $('ring').classList.toggle('hide', !(st==='ringing' && mode==='read'));
+  nativeRing(st==='ringing' && mode==='read');
   if(mode==='say'){
     $('bCall').classList.toggle('on', st!=='idle'); $('bCall').textContent = st==='idle' ? '📞 Позвонить деду' : '✕ Завершить';
     shareVis();
     if(st==='live' && was!=='live'){ if(rec.on) recRestart(); else { call.auto=true; startRec(); } }
   }
   if(mode==='read') backBtn();
+  ctlShow();
   toApp({t:'call', state:st});
+  if(st!=='idle' && was==='idle') prepareBye();
   if(stick) $('feed').scrollTop = $('feed').scrollHeight;
   showState();
 }
 function hangup(notify, msg){
   if(notify && call.sid) csend({k:'bye', sid:call.sid});
-  clearInterval(call.ringT); clearTimeout(call.tmo);
+  clearInterval(call.ringT); clearTimeout(call.tmo); clearTimeout(call.lostT);
   if(call.pc){ try{ call.pc.close(); }catch(e){} }
-  if(call.stream) call.stream.getTracks().forEach(t => t.stop());
+  stopStream(call.stream);
   $('rv').srcObject = null; $('lv').srcObject = null;
-  call.pc = null; call.stream = null; call.sid = null; call.via = '';
+  Object.assign(call, {pc:null, stream:null, sid:null, peer:null, via:'', lost:false, restarts:0, bye:null, lostT:null, muted:false, camOff:false, facing:'user'});
   if(mode==='say' && call.auto){ call.auto=false; stopRec(); }
   else if(mode==='say' && rec.on) recRestart();
   setCall('idle');
-  if(msg){ $('stx').textContent = msg; setTimeout(showState, 5000); }
+  if(msg) tell(msg, 6000);
 }
 async function startCall(){
   if(call.state!=='idle') return hangup(true);
-  hideIncoming();
-  try{ call.stream = await getMedia(); }catch(e){ $('stx').textContent = 'Нет доступа к камере и микрофону'; toApp({t:'call', state:'idle', why:'media'}); return; }
-  $('lv').srcObject = call.stream; call.sid = rid(); setCall('ringing'); sendTurn();
+  if(call.busy) return;
+  call.busy = true;
+  hideIncoming(true);
+  let stream;
+  try{ stream = await getMedia(); }
+  catch(e){ call.busy = false; tell('Нет доступа к камере и микрофону', 8000); toApp({t:'call', state:'idle', why:'media'}); return; }
+  call.busy = false;
+  if(call.state!=='idle'){ stopStream(stream); return; }
+  call.stream = stream; $('lv').srcObject = stream; call.sid = rid(); setCall('ringing');
+  sendCfg();
   const ring = () => csend({k:'ring', sid:call.sid, who:store.get('name','Внук')});
   ring(); call.ringT = setInterval(ring, 2000);
   call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(true, 'Дед не ответил'); }, 60000);
 }
 async function answer(){
+  if(call.state!=='ringing' || call.busy) return;
   const s = call.sid;
-  if(out.stream){ call.stream = out.stream; out.stream = null; }
-  else { try{ call.stream = await getMedia(); }catch(e){ hangup(false, 'Нет доступа к камере и микрофону'); return; } }
-  if(call.sid!==s) return;
-  $('lv').srcObject = call.stream; csend({k:'ans', sid:s}); setCall('connecting');
-  call.tmo = setTimeout(() => { if(call.state==='connecting') hangup(true, 'Не удалось соединиться'); }, 30000);
+  call.busy = true;
+  setCall('connecting');                       // экран звонка убираем сразу: второе нажатие не откроет камеру ещё раз
+  wantStop();
+  let stream = out.stream; out.stream = null;
+  if(!stream){ try{ stream = await getMedia(); }catch(e){ call.busy = false; hangup(true, 'Нет доступа к камере и микрофону'); return; } }
+  call.busy = false;
+  if(call.sid!==s || call.state!=='connecting'){ stopStream(stream); return; }
+  call.stream = stream; $('lv').srcObject = stream; csend({k:'ans', sid:s});
+  clearTimeout(call.tmo);
+  call.tmo = setTimeout(() => { if(call.sid===s && call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 40000);
 }
 async function onCall(m){
   if(mode==='read'){
     if(m.k==='ring'){
+      // Новый звонок, пока старый не соединился (внук перезагрузил страницу или сменил устройство), — принимаем новый.
+      if(call.state!=='idle' && call.sid!==m.sid && (call.state==='ringing' || (call.pc && call.pc.connectionState!=='connected') || m.from===call.peer)){
+        hangup(false);
+      }
       if(call.state==='idle'){
-        call.sid = m.sid; $('rwho').textContent = 'Звонит ' + (m.who||'внук'); setCall('ringing');
-        if(out.on){ wantStop(); answer(); return; }   // дед сам звонил: отвечаем без кнопки
+        call.sid = m.sid; call.peer = m.from; $('rwho').textContent = 'Звонит ' + String(m.who||'внук').slice(0,40); setCall('ringing');
+        if(out.on || out.busy){ answer(); return; }   // дед сам звонил: отвечаем без кнопки
       }
       if(call.sid===m.sid && call.state==='ringing'){
-        call.lastRing = Date.now(); try{ navigator.vibrate && navigator.vibrate([500,200,500]); }catch(e){}
+        buzz([500,200,500]);
         clearTimeout(call.tmo); call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(false); }, 7000);
+      } else if(call.sid===m.sid && call.state==='connecting' && !call.pc && call.stream){
+        csend({k:'ans', sid:m.sid});           // ответ мог потеряться — повторяем
       }
-    } else if(m.sid!==call.sid) return;
-    else if(m.k==='sdp' && m.t==='offer' && !call.pc){
-      clearTimeout(call.tmo);
-      const pc = call.pc = newPC();
-      await pc.setRemoteDescription({type:'offer', sdp:m.sdp});
-      await pc.setLocalDescription(await pc.createAnswer());
-      await gathered(pc);
-      if(call.pc===pc) csend({k:'sdp', sid:call.sid, t:'answer', sdp:pc.localDescription.sdp});
+      return;
+    }
+    if(m.sid!==call.sid || (call.peer && m.from!==call.peer)) return;
+    if(m.k==='sdp' && m.t==='offer'){
+      if(!call.stream || (call.state!=='connecting' && call.state!=='live')) return;
+      if(call.pc && !m.restart) return;
+      const pc = call.pc || (call.pc = newPC());
+      try{
+        await pc.setRemoteDescription({type:'offer', sdp:m.sdp});
+        await pc.setLocalDescription(await pc.createAnswer());
+        await gathered(pc);
+        if(call.pc===pc) csend({k:'sdp', sid:call.sid, t:'answer', sdp:pc.localDescription.sdp});
+      }catch(e){ if(call.pc===pc && !m.restart) hangup(true, 'Не удалось соединиться'); }
     } else if(m.k==='bye') hangup(false, 'Звонок завершён');
   } else if(mode==='say'){
+    // Дед ответил другому устройству внука — здесь звонок больше не нужен.
+    if(m.k==='ans' && m.sid!==call.sid){ hideIncoming(true); if(call.state==='ringing') hangup(false, 'Дед ответил на другом устройстве'); return; }
+    if(m.k==='ring' && m.role==='say'){ hideIncoming(true); inc.quietUntil = now()+15000; return; }   // другое устройство внука уже звонит деду
     if(m.sid!==call.sid) return;
     if(m.k==='ans' && call.state==='ringing'){
-      clearInterval(call.ringT); clearTimeout(call.tmo); setCall('connecting');
+      clearInterval(call.ringT); clearTimeout(call.tmo); call.peer = m.from; setCall('connecting');
       const pc = call.pc = newPC();
-      await pc.setLocalDescription(await pc.createOffer());
-      await gathered(pc);
-      if(call.pc===pc) csend({k:'sdp', sid:call.sid, t:'offer', sdp:pc.localDescription.sdp});
-      call.tmo = setTimeout(() => { if(call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 30000);
-    } else if(m.k==='sdp' && m.t==='answer' && call.pc && !call.pc.remoteDescription){
-      await call.pc.setRemoteDescription({type:'answer', sdp:m.sdp});
-    } else if(m.k==='bye') hangup(false, 'Дед завершил звонок');
+      try{
+        await pc.setLocalDescription(await pc.createOffer());
+        await gathered(pc);
+      }catch(e){ if(call.pc===pc) hangup(true, 'Не удалось соединиться'); return; }
+      if(call.pc!==pc) return;
+      csend({k:'sdp', sid:call.sid, t:'offer', sdp:pc.localDescription.sdp});
+      call.tmo = setTimeout(() => { if(call.pc===pc && call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 40000);
+    } else if(call.peer && m.from!==call.peer){ return; }
+    else if(m.k==='sdp' && m.t==='answer' && call.pc && call.pc.signalingState==='have-local-offer'){
+      try{ await call.pc.setRemoteDescription({type:'answer', sdp:m.sdp}); }catch(e){}
+    } else if(m.k==='bye') hangup(false, call.state==='ringing' ? 'Дед отклонил звонок' : 'Дед завершил звонок');
   }
 }
+// Управление звонком у внука: микрофон, камера, другая камера.
+function ctlShow(){
+  const inCall = call.state!=='idle' && !!call.stream;
+  $('ctl').classList.toggle('hide', mode!=='say' || !inCall);
+  const sl = (b, off) => { b.classList.toggle('off', off); const p = b.querySelector('.slash'); if(p) p.style.display = off ? '' : 'none'; };
+  sl($('cMic'), call.muted); sl($('cCam'), call.camOff);
+  $('cMic').setAttribute('aria-label', call.muted ? 'Включить микрофон' : 'Выключить микрофон');
+  $('cCam').setAttribute('aria-label', call.camOff ? 'Включить камеру' : 'Выключить камеру');
+  $('lv').classList.toggle('off', call.camOff);
+  const note = call.muted ? 'Микрофон выключен' : '';
+  $('vnote').textContent = note; $('vnote').classList.toggle('hide', !note || mode!=='say');
+  if(inCall && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices){
+    navigator.mediaDevices.enumerateDevices().then(d => { $('cFlip').classList.toggle('hide', d.filter(x => x.kind==='videoinput').length < 2 || !call.stream || !call.stream.getVideoTracks().length); }).catch(()=>{});
+  }
+}
+function setMute(on){
+  call.muted = !!on;
+  if(call.stream) call.stream.getAudioTracks().forEach(t => t.enabled = !call.muted);
+  ctlShow();
+}
+$('cMic').onclick = () => setMute(!call.muted);
+$('cCam').onclick = () => { call.camOff = !call.camOff; if(call.stream) call.stream.getVideoTracks().forEach(t => t.enabled = !call.camOff); ctlShow(); };
+$('cFlip').onclick = async () => {
+  if(!call.stream || !call.pc) return;
+  const old = call.stream.getVideoTracks()[0]; if(!old) return;
+  const facing = call.facing==='user' ? 'environment' : 'user';
+  old.stop();   // на телефоне две камеры сразу не открыть
+  try{
+    const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:facing}, width:{ideal:640}, height:{ideal:480}}});
+    const t = s.getVideoTracks()[0];
+    const sender = call.pc.getSenders().find(x => x.track===old || (x.track && x.track.kind==='video'));
+    if(sender) await sender.replaceTrack(t);
+    call.stream.removeTrack(old); call.stream.addTrack(t); t.enabled = !call.camOff;
+    call.facing = facing; $('lv').srcObject = call.stream;
+  }catch(e){
+    try{ const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:call.facing}}); const t = s.getVideoTracks()[0]; const sender = call.pc.getSenders().find(x => x.track && x.track.kind==='video' || x.track===old); if(sender) await sender.replaceTrack(t); call.stream.removeTrack(old); call.stream.addTrack(t); $('lv').srcObject = call.stream; }catch(x){}
+  }
+};
+
 /* ---------- Дед звонит внуку ----------
    Страница деда раз в две секунды говорит «хочу поговорить» и просит сервер разбудить iPhone внука.
    Внук отвечает (в приложении или на открытой странице), и дальше идёт обычный звонок от внука,
    на который страница деда отвечает сама. */
-const out = {on:false, t:null, tmo:null, stream:null};
+const out = {on:false, busy:false, t:null, tmo:null, stream:null};
 function backBtn(){
-  const b = $('bBack'); const busy = call.state!=='idle' || out.on;
+  const b = $('bBack'); const busy = call.state!=='idle' || out.on || out.busy;
   b.classList.toggle('on', busy);
-  b.textContent = call.state==='connecting' || call.state==='live' ? '✕ Завершить' : out.on ? '✕ Отменить звонок' : '📞 Позвонить внуку';
+  b.textContent = call.state==='connecting' || call.state==='live' ? '✕ Завершить' : (out.on || out.busy) ? '✕ Отменить звонок' : '📞 Позвонить внуку';
 }
 async function wantStart(){
   // Доступ к камере и микрофону берём сразу по нажатию: позже, без нажатия, часть браузеров его не даёт.
-  if(out.busy) return; out.busy = true;
-  try{ out.stream = await getMedia(); }
-  catch(e){ out.busy = false; $('stx').textContent = 'Нет доступа к камере и микрофону. Разрешите их для этой страницы.'; setTimeout(showState, 8000); return; }
+  if(out.busy || out.on) return;
+  out.busy = true; backBtn();
+  let stream;
+  try{ stream = await getMedia(); }
+  catch(e){ out.busy = false; backBtn(); tell(window.SubtitryAndroid ? 'Нет доступа к камере и микрофону. Разрешите их в настройках телефона.' : 'Нет доступа к камере и микрофону. Разрешите их для этой страницы.', 10000); return; }
+  if(!out.busy){ stopStream(stream); return; }   // пока ждали камеру, звонок отменили
   out.busy = false;
-  out.on = true;
-  const say = () => csend({k:'want', who:'Дед'});
-  say(); out.t = setInterval(say, 2000);
+  out.stream = stream;
+  // Пока ждали камеру, внук уже позвонил сам — просто отвечаем.
+  if(call.state==='ringing'){ answer(); return; }
+  if(call.state!=='idle'){ stopStream(out.stream); out.stream = null; backBtn(); return; }
+  out.on = true; flash.until = 0;
+  const ask = () => csend({k:'want', who:'Дед'});
+  ask(); out.t = setInterval(ask, 2000);
   out.tmo = setTimeout(() => wantStop('Внук не ответил'), 60000);
   const srv = cleanHost(store.get('srv', null));
-  if(srv && RING) fetch('https://'+srv+'/call/ring', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, who:'Дед'})}).catch(()=>{});
+  if(srv && RING) fetch(httpBase(srv)+'/call/ring', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, who:'Дед'})}).catch(()=>{});
   backBtn(); showState(); wake();
 }
 function wantStop(msg){
+  if(out.busy){ out.busy = false; backBtn(); }
   if(!out.on) return;
   out.on = false; clearInterval(out.t); clearTimeout(out.tmo);
-  if(msg && out.stream){ out.stream.getTracks().forEach(t => t.stop()); out.stream = null; }
-  if(msg){ csend({k:'unwant'}); $('stx').textContent = msg; setTimeout(showState, 5000); }
+  if(msg){ stopStream(out.stream); out.stream = null; csend({k:'unwant'}); tell(msg, 6000); }
   backBtn(); if(!msg) showState();
 }
 $('bBack').onclick = () => {
   if(call.state==='connecting' || call.state==='live') hangup(true, 'Звонок завершён');
-  else if(out.on) wantStop('Звонок отменён');
+  else if(out.on || out.busy) wantStop('Звонок отменён');
   else if(call.state==='idle') wantStart();
 };
 // Сторона внука: показываем «Звонит дед», пока дед повторяет просьбу.
-const inc = {last:0, t:null, title:document.title};
+const inc = {last:0, t:null, on:false, title:document.title, quietUntil:0, beep:null, note:null};
 function onWant(m){
-  inc.last = Date.now();
-  if(call.state!=='idle') return;
+  inc.last = now();
+  if(call.state!=='idle' || call.busy || now() < inc.quietUntil) return;
   if(app.answer){ app.answer = false; clearTimeout(app.goneT); startCall(); return; }
+  if(inc.on) return;
+  inc.on = true;
   $('rwho').textContent = 'Звонит ' + String(m.who||'дед').slice(0,40).toLowerCase();
+  shareOpen = false; shareVis();
   $('ring').classList.remove('hide'); document.title = '📞 Дед звонит';
-  if(!inc.t) inc.t = setInterval(() => { if(Date.now()-inc.last > 6000) hideIncoming(); }, 1000);
+  ringtone(true);
+  if(!window.SUBS_APP && document.visibilityState!=='visible' && window.Notification && Notification.permission==='granted'){
+    try{ inc.note = new Notification('Звонит дед', {body:'Нажмите, чтобы ответить', tag:'subs-ring', requireInteraction:true}); inc.note.onclick = () => { window.focus(); inc.note.close(); }; }catch(e){}
+  }
+  clearInterval(inc.t); inc.t = setInterval(() => { if(now()-inc.last > 6000) hideIncoming(); }, 1000);
 }
-function hideIncoming(){
-  clearInterval(inc.t); inc.t = null; document.title = inc.title;
+function hideIncoming(silent){
+  const was = inc.on;
+  clearInterval(inc.t); inc.t = null; inc.on = false; document.title = inc.title;
+  ringtone(false);
+  try{ inc.note && inc.note.close(); }catch(e){} inc.note = null;
   if(mode==='say') $('ring').classList.add('hide');
+  if(was && !silent) toApp({t:'incoming', on:false});
 }
+// Звонок на компьютере: тихий двухтональный сигнал, пока дед ждёт ответа.
+function ringtone(on){
+  clearInterval(inc.beep); inc.beep = null;
+  if(!on || window.SUBS_APP) return;
+  const play = () => {
+    const c = actx; if(!c || c.state!=='running') return;
+    [0, 0.45].forEach((d, i) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = i ? 660 : 880; o.type = 'sine';
+      g.gain.setValueAtTime(0, c.currentTime+d); g.gain.linearRampToValueAtTime(0.18, c.currentTime+d+0.03); g.gain.linearRampToValueAtTime(0, c.currentTime+d+0.38);
+      o.connect(g); g.connect(c.destination); o.start(c.currentTime+d); o.stop(c.currentTime+d+0.4);
+    });
+  };
+  play(); inc.beep = setInterval(play, 2200);
+}
+$('bDecl').onclick = () => {
+  if(mode==='say'){ hideIncoming(); inc.quietUntil = now()+8000; csend({k:'decline'}); }
+  else if(call.state==='ringing') hangup(true);
+};
+
 /* ---------- Связь с приложением на iPhone ----------
    Приложение — оболочка вокруг этой страницы. Оно сообщает адрес для вызовов (VoIP) и то,
    что внук ответил на системном экране звонка; страница сообщает ему состояние разговора. */
-const app = Object.assign({voip:null, env:'prod', answer:false, goneT:null}, window.SUBS_APP || {});
+const app = Object.assign({voip:null, env:'prod', answer:false, goneT:null, reg:null}, window.SUBS_APP || {});
 function toApp(o){ try{ window.webkit.messageHandlers.subs.postMessage(o); }catch(e){} }
 function regDevice(){
   const c = sttCfg();
-  if(mode!=='say' || !app.voip || !c || !RING) return;
-  fetch('https://'+c.host+'/call/register', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, voip:app.voip, env:app.env, token:c.tok})})
-    .then(r => r.json()).then(j => toApp({t:'reg', ok:!!j.ok, apns:!!j.apns})).catch(() => toApp({t:'reg', ok:false}));
+  if(mode!=='say' || !app.voip || !RING) return;
+  if(!c){ app.reg = {ok:false, why:'Не настроено распознавание через ИИ: адрес сервера для звонков берётся оттуда'}; regShow(); return; }
+  fetch(httpBase(c.host)+'/call/register', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, voip:app.voip, env:app.env, token:c.tok})})
+    .then(r => r.json()).then(j => { app.reg = {ok:!!j.ok && !!j.apns, why: j.ok ? (j.apns ? '' : 'На сервере нет ключа Apple для звонков') : (j.why==='token' ? 'Сервер не принял ключ доступа' : 'Сервер отказал')}; regShow(); toApp({t:'reg', ok:!!j.ok, apns:!!j.apns}); })
+    .catch(() => { app.reg = {ok:false, why:'Сервер звонков недоступен'}; regShow(); toApp({t:'reg', ok:false}); });
+}
+function regShow(){
+  const el = $('regSt'); if(!el) return;
+  el.className = 'val ' + (app.reg ? (app.reg.ok ? 'okv' : 'badv') : '');
+  el.textContent = !app.voip ? 'Жду разрешения от iPhone…' : !app.reg ? 'Проверяю…' : app.reg.ok ? 'Включены: когда дед позвонит, iPhone зазвонит' : app.reg.why;
 }
 function whenVisible(fn){
   if(document.visibilityState==='visible') return fn();
   const h = () => { if(document.visibilityState==='visible'){ document.removeEventListener('visibilitychange', h); fn(); } };
   document.addEventListener('visibilitychange', h);
 }
+// Внук ответил на системном экране вызова. В фоне iOS не даёт камеру и микрофон, поэтому ждём,
+// когда страница окажется на экране, затем — пока поднимется связь, и звоним деду сами.
+// Если дед ещё ждёт, его страница ответит сама; если уже передумал — увидит обычный входящий.
 function appAnswered(){
-  // Внук ответил на экране вызова. Пока телефон заблокирован и приложение в фоне, iOS не даёт
-  // камеру и микрофон, поэтому ждём, когда страница окажется на экране, и только тогда звоним.
   if(call.state!=='idle') return;
   whenVisible(() => {
-    if(call.state!=='idle') return;
-    if(Date.now()-inc.last < 5000){ hideIncoming(); startCall(); return; }
-    app.answer = true; clearTimeout(app.goneT);
-    app.goneT = setTimeout(() => { if(app.answer){ app.answer = false; toApp({t:'call', state:'idle', why:'gone'}); } }, 30000);
+    if(call.state!=='idle' || call.busy) return;
+    hideIncoming(true);
+    const t0 = now();
+    const go = () => {
+      if(call.state!=='idle' || call.busy) return;
+      if(links.some(l => l.up) && KEY) return startCall();
+      if(now()-t0 > 15000){ toApp({t:'call', state:'idle', why:'offline'}); tell('Нет связи с дедом', 8000); return; }
+      setTimeout(go, 300);
+    };
+    kick(true); go();
   });
 }
-window.subsNative = o => { Object.assign(app, o||{}); if(o && o.voip) regDevice(); if(o && o.answer){ app.answer = false; appAnswered(); } };
-window.subsHangup = () => { app.answer = false; clearTimeout(app.goneT); hideIncoming(); if(call.state!=='idle') hangup(true); };
+window.subsNative = o => {
+  o = o || {};
+  if(o.voip && /^[0-9a-f]{32,200}$/.test(o.voip)){ app.voip = o.voip; app.env = o.env==='dev' ? 'dev' : 'prod'; regDevice(); }
+  if(o.answer) appAnswered();
+};
+window.subsHangup = () => { app.answer = false; clearTimeout(app.goneT); hideIncoming(true); if(call.state!=='idle') hangup(true); };
+window.subsMute = on => setMute(on);
+// Занята ли страница (звонок или вызов): приложение не перезагружает её в такие моменты.
+window.subsBusy = () => call.state!=='idle' || call.busy || out.on || out.busy;
 
-$('bAns').onclick = () => { if(mode==='say'){ hideIncoming(); startCall(); } else answer(); };
+$('bAns').onclick = () => { if(mode==='say'){ hideIncoming(true); startCall(); } else answer(); };
 $('bCall').onclick = startCall;
-window.addEventListener('pagehide', () => { if(call.sid) csend({k:'bye', sid:call.sid}); });
+// Уход со страницы: «трубку кладём» сразу, заранее зашифрованным сообщением (асинхронное уже не успеет).
+window.addEventListener('pagehide', () => { if(call.sid && call.bye) links.forEach(l => l.pub(call.bye)); });
 
 /* ---------- Режимы ---------- */
 // Ссылка для деда и все настройки живут в выдвижной панели: экран остаётся для текста и звонка.
 let shareOpen = false;
-function shareVis(){ if(call.state!=='idle') shareOpen = false; $('sheet').classList.toggle('hide', mode!=='say' || !shareOpen); }
+function shareVis(){ if(call.state!=='idle' || inc.on) shareOpen = false; $('sheet').classList.toggle('hide', mode!=='say' || !shareOpen); }
 $('bGear').onclick = () => { shareOpen = !shareOpen; shareVis(); };
 $('bClose').onclick = () => { shareOpen = false; shareVis(); };
 $('sheet').addEventListener('click', e => { if(e.target===$('sheet')){ shareOpen = false; shareVis(); } });
 document.addEventListener('keydown', e => { if(e.key==='Escape' && shareOpen){ shareOpen = false; shareVis(); } });
+const APK = 'https://github.com/redlinefixGit/subtitry/releases/download/android-latest/subtitry.apk';
 function link(r){ return location.origin + location.pathname.replace(/say\.html$/,'') + '#' + r; }
+async function copy(btn, textv, done){
+  try{ await navigator.clipboard.writeText(textv); btn.textContent = done || 'Скопировано ✓'; }
+  catch(e){ btn.textContent = 'Выделите вручную'; }
+}
 function enter(m, r){
   mode = m; room = r; lines.clear(); peers.clear();
   $('home').classList.add('hide'); $('app').classList.remove('hide');
-  $('feed').innerHTML = '<div class="empty" id="empty">'+(m==='read' ? 'Ждём, когда собеседник начнёт говорить' : m==='near' ? 'Нажмите «Слушать» и положите телефон рядом с говорящим' : 'Нажмите «Позвонить деду» или «Начать» и говорите<small>Ссылка для деда и настройки — кнопка вверху справа</small>')+'</div>';
+  $('feed').innerHTML = '<div class="empty" id="empty">'+(m==='read' ? 'Ждём, когда внук начнёт говорить' : m==='near' ? 'Нажмите «Слушать» и положите телефон рядом с говорящим' : 'Нажмите «Позвонить деду» или «Начать» и говорите<small>Ссылка для деда и настройки — кнопка вверху справа</small>')+'</div>';
   $('foot').classList.toggle('hide', m==='read');
   $('rfoot').classList.toggle('hide', m!=='read' || !window.RTCPeerConnection); if(m==='read') backBtn();
   $('bCall').classList.toggle('hide', m!=='say' || !window.RTCPeerConnection);
   $('typed').classList.toggle('hide', m!=='say'); $('bSend').classList.toggle('hide', m!=='say');
   shareOpen = false; $('sheet').classList.add('hide'); $('bGear').classList.toggle('hide', m!=='say'); document.body.dataset.mode = m;
-  if(m==='read'){ store.set('lastRoom', r); bus(r); setTimeout(()=>send({k:'hello', id:Math.random().toString(36).slice(2), v:0}), 1500); wake(); }
+  if(m==='read'){ store.set('lastRoom', r); bus(r); wake(); }
   if(m==='say'){
     store.set('myRoom', r); bus(r);
     (store.get('hist.'+r, [])).forEach(x => upsert(x));
     const url = link(r);
+    const desktop = !window.SUBS_APP;
     $('shareBox').innerHTML =
-      '<div class="sec"><h3>Ссылка для деда</h3><p>Отправьте её деду один раз. На телефоне он может добавить страницу на главный экран.</p><div class="linkbox">'+esc(url)+'</div><div class="row"><button id="bCopy">Скопировать</button><button id="bShare">Поделиться</button></div></div>'
+      '<div class="sec"><h3>Ссылка для деда</h3><p>Откройте её у деда в приложении «Субтитры» (кнопка «Вставить ссылку») или просто в браузере.</p><div class="linkbox">'+esc(url)+'</div><div class="row"><button id="bCopy">Скопировать</button>'+(navigator.share ? '<button id="bShare">Поделиться</button>' : '')+'</div></div>'
+    + '<div class="sec"><h3>Приложение деда для Android</h3><p>Значок на рабочем столе: открывает экран деда сразу, без ссылок. Скачать по ссылке на его телефоне, при первом запуске вставить ссылку выше.</p><div class="row"><button id="bApk">Скопировать ссылку на приложение</button></div></div>'
     + '<div class="sec"><h3>Экран</h3>'
     +   '<div class="line"><span>Моё имя</span><input type="text" id="nameIn" value="'+esc(store.get('name','Внук'))+'" placeholder="Внук" maxlength="40" style="max-width:200px"></div>'
     +   '<div class="line"><span>Шрифт у деда</span><span class="step"><button id="rMinus" aria-label="Мельче у деда">−</button><span id="rfv"></span><button id="rPlus" aria-label="Крупнее у деда">+</button></span></div>'
     +   '<div class="line"><span>Шрифт у меня</span><span class="step"><button id="mMinus" aria-label="Мельче у меня">−</button><span id="mfv"></span><button id="mPlus" aria-label="Крупнее у меня">+</button></span></div>'
     +   '<div class="line"><span>Тёмный фон</span><button id="mTheme"></button></div></div>'
+    + (desktop && window.Notification ? '<div class="sec"><h3>Уведомления</h3><div class="line"><span class="val" id="nSt"></span><button id="bNotif">Включить</button></div></div>' : '')
     + '<div class="sec"><h3>Сервер звонка</h3><div class="line"><span class="val" id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note"></div></div></div>'
-    + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div><div id="sDbg" class="note" style="margin-top:8px"></div></div>'
-    + '<div class="sec appoff"><h3>Приложение на iPhone</h3><p>Перенесите эти настройки в приложение, чтобы телефон звонил, когда вам звонит дед.</p><button id="bPhone">Скопировать настройки для iPhone</button><div id="pMsg" class="note" style="margin-top:10px"></div></div>'
-    + '<div class="sec appon hide"><h3>Приложение</h3><button id="bReset">Сменить настройки приложения</button></div>';
+    + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div><div id="sDbg" class="dbg"></div></div>'
+    + (desktop
+        ? '<div class="sec"><h3>Приложение на iPhone</h3><p>Перенесите эти настройки в приложение, чтобы телефон звонил, когда вам звонит дед.</p><button id="bPhone">Скопировать настройки для iPhone</button><div id="pMsg" class="note" style="margin-top:10px"></div></div>'
+        : '<div class="sec"><h3>Звонки от деда</h3><div class="line"><span class="val" id="regSt"></span></div><div class="row" style="margin-top:6px"><button id="bReset">Перенести настройки заново</button></div></div>');
     shareVis();
-    $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); $('bCopy').textContent='Скопировано ✓'; }catch(e){ $('bCopy').textContent='Выделите вручную'; } };
-    $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры разговора', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
+    $('bCopy').onclick = () => copy($('bCopy'), url);
+    if($('bShare')) $('bShare').onclick = async () => { try{ await navigator.share({title:'Субтитры', text:'Открой, чтобы читать, что я говорю', url}); }catch(e){} };
+    $('bApk').onclick = () => copy($('bApk'), APK);
     $('nameIn').onchange = () => { const v = $('nameIn').value.trim().slice(0,40) || 'Внук'; store.set('name', v); $('nameIn').value = v; };
     const mfs = d => { fs.v = Math.max(18, Math.min(80, fs.v + d)); store.set('fs', fs.v); applyFs(); $('mfv').textContent = fs.v+' px'; };
     $('mMinus').onclick = () => mfs(-4); $('mPlus').onclick = () => mfs(4); mfs(0);
     const thShow = () => { $('mTheme').textContent = store.get('theme','light')==='dark' ? 'Включён' : 'Выключен'; };
     $('mTheme').onclick = () => { store.set('theme', store.get('theme','light')==='light' ? 'dark' : 'light'); applyTheme(); thShow(); }; thShow();
-    const rfs = d => { const v = Math.max(18, Math.min(90, store.get('rfs.'+room, 40) + d)); store.set('rfs.'+room, v); $('rfv').textContent = v+' px'; if(d) send({k:'fs', id:Math.random().toString(36).slice(2), v:0, px:v}); };
+    const rfs = d => {
+      const v = Math.max(18, Math.min(90, store.get('rfs.'+room, 40) + d)); $('rfv').textContent = v+' px';
+      if(d){ store.set('rfs.'+room, v); store.set('rfsAt.'+room, now()); send({k:'cfg', fs:v, fsAt:now()}); }
+    };
     $('rMinus').onclick = () => rfs(-4); $('rPlus').onclick = () => rfs(4); rfs(0);
-    const tShow = () => { const c = cleanTurn(store.get('turn', null)); $('tSt').textContent = c ? c.host : 'Не задан, звонок только напрямую'; return c; };
+    if($('bNotif')){
+      const nShow = () => { const p = Notification.permission; $('nSt').textContent = p==='granted' ? 'Покажу уведомление, когда звонит дед' : p==='denied' ? 'Запрещены в настройках браузера' : 'Выключены'; $('bNotif').classList.toggle('hide', p!=='default'); };
+      nShow(); $('bNotif').onclick = () => Notification.requestPermission().then(nShow, nShow);
+    }
+    const tShow = () => { const c = myTurn(); $('tSt').textContent = c ? c.host : 'Не задан, звонок только напрямую'; return c; };
     tShow();
     $('bTurn').onclick = () => { const c = tShow(); $('tBox').classList.toggle('hide'); $('tHost').value = c ? c.host : ''; $('tUser').value = c ? c.user : ''; $('tPass').value = c ? c.pass : ''; $('tMsg').textContent = ''; };
-    $('tDel').onclick = () => { store.set('turn', null); sendTurn(); tShow(); $('tHost').value = $('tUser').value = $('tPass').value = ''; $('tMsg').textContent = 'Сервер убран. Звонок пойдёт только напрямую.'; };
-    if(window.SUBS_APP) document.querySelectorAll('.appoff').forEach(e => e.classList.add('hide'));
-    if(window.SUBS_APP) document.querySelectorAll('.appon').forEach(e => e.classList.remove('hide'));
-    $('bReset').onclick = () => toApp({t:'reset'});
-    $('bPhone').onclick = async () => {
-      const json = JSON.stringify({room, turn:cleanTurn(store.get('turn', null)), stt:sttCfg(), name:store.get('name','Внук')});
+    $('tDel').onclick = () => { store.set('turn', null); store.set('turnAt', now()); send({k:'cfg', turn:false, turnAt:now()}); tShow(); $('tHost').value = $('tUser').value = $('tPass').value = ''; $('tMsg').textContent = 'Сервер убран. Звонок пойдёт только напрямую.'; };
+    if($('bReset')) $('bReset').onclick = () => toApp({t:'reset'});
+    if($('bPhone')) $('bPhone').onclick = () => {
+      const json = JSON.stringify({room, turn:myTurn(), turnAt:store.get('turnAt',0), stt:sttCfg(), name:store.get('name','Внук')});
       const code = 'subs1:' + btoa(String.fromCharCode(...enc.encode(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-      try{ await navigator.clipboard.writeText(code); $('pMsg').textContent = 'Скопировано. Вставьте в приложение на iPhone. Это как пароль: никому не пересылайте.'; }
-      catch(e){ $('pMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; }
+      navigator.clipboard.writeText(code).then(() => { $('pMsg').textContent = 'Скопировано. Вставьте в приложении на iPhone. Это как пароль: никому не пересылайте.'; },
+        () => { $('pMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; });
     };
+    regShow();
     clearInterval(enter.dbgT);
     enter.dbgT = setInterval(() => {
       if(!shareOpen || !$('sDbg')) return;
       const d = ai.dbg;
-      $('sDbg').textContent = sttCfg() ? 'Состояние: ' + (ai.on ? 'включено' : 'выключено') + ' · звук: ' + d.ctx + ', ' + d.rate + ' Гц, ' + d.via + ' · порций: ' + d.chunks + ', отправлено: ' + d.sent + ' · сервер: ' + d.ws + (d.err ? ' · ошибка: ' + d.err : '') : '';
+      $('sDbg').textContent = sttCfg() ? 'Состояние: ' + (ai.on ? 'включено' : 'выключено') + ' · звук: ' + d.ctx + ', ' + d.rate + ' Гц, ' + d.via + ' · громкость: ' + Math.round(d.peak*1000) + ' · порций: ' + d.chunks + ', отправлено: ' + d.sent + ' · сервер: ' + d.ws + (d.err ? ' · ошибка: ' + d.err : '') : '';
     }, 700);
-    const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'Через ИИ: '+c.host : 'Встроенное в Chrome'; return c; };
+    const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'Через ИИ: '+c.host : (SR ? 'Встроенное в браузер' : 'Не работает в этом браузере: настройте ИИ'); return c; };
     sShow();
     $('bStt').onclick = () => { const c = sShow(); $('sBox').classList.toggle('hide'); $('sHost').value = c ? c.host : ''; $('sTok').value = c ? c.tok : ''; $('sMsg').textContent = ''; };
-    const sApply = msg => { sShow(); $('sMsg').textContent = msg; sendTurn(); regDevice(); if(rec.on){ stopRec(); startRec(); } };
+    const sApply = msg => { sShow(); $('sMsg').textContent = msg; sendCfg(); regDevice(); if(rec.on){ stopRec(); startRec(); } };
     $('sDel').onclick = () => { store.set('stt', null); $('sHost').value = $('sTok').value = ''; sApply('Распознаёт сам браузер (нужен Chrome).'); };
     $('sSave').onclick = () => {
       const c = cleanStt({host:$('sHost').value, tok:$('sTok').value});
@@ -808,7 +1131,7 @@ function enter(m, r){
     $('tSave').onclick = async () => {
       const c = cleanTurn({host:$('tHost').value, user:$('tUser').value, pass:$('tPass').value});
       if(!c || !c.user || !c.pass){ $('tMsg').textContent = 'Заполните адрес, логин и пароль.'; return; }
-      store.set('turn', c); sendTurn(); tShow();
+      store.set('turn', c); store.set('turnAt', now()); sendCfg(); tShow();
       $('tMsg').textContent = 'Сохранено, деду отправлено. Проверяю сервер…';
       const [tls, plain] = await Promise.all([relayOk(turnServers(c, true)), relayOk(turnServers(c, false, true))]);
       $('tMsg').textContent = 'Защищённый порт 443: ' + (tls ? 'работает ✓' : 'не отвечает ✗') + '. Порт 3478: ' + (plain ? 'работает ✓' : 'не отвечает ✗') + '.' + (tls || plain ? '' : ' Проверьте адрес, логин и пароль.');
@@ -817,9 +1140,9 @@ function enter(m, r){
   if(m==='near') { $('bMic').textContent='▶ Слушать'; }
   else $('bMic').textContent='🎤 Начать';
   history.replaceState(null, '', location.pathname + (m==='near' ? '?m=near' : ''));
+  ctlShow();
   showState();
 }
-function leave(){ stopRec(); links.forEach(l=>l.close()); links=[]; if(lock){ try{ lock.release(); }catch(e){} lock=null; } }
 $('bMic').onclick = () => rec.on ? stopRec() : startRec();
 function sendTyped(){
   const t = $('typed').value.trim(); if(!t) return;
@@ -828,11 +1151,10 @@ function sendTyped(){
   $('typed').value='';
 }
 $('bSend').onclick = sendTyped;
-$('typed').addEventListener('keydown', e => { if(e.key==='Enter') sendTyped(); });
+$('typed').addEventListener('keydown', e => { if(e.key==='Enter' && !e.isComposing) sendTyped(); });
 $('bPlus').onclick = () => { fs.v = Math.min(80, fs.v+4); store.set('fs', fs.v); applyFs(); };
 $('bMinus').onclick = () => { fs.v = Math.max(18, fs.v-4); store.set('fs', fs.v); applyFs(); };
 $('bTheme').onclick = () => { store.set('theme', store.get('theme','light')==='light'?'dark':'light'); applyTheme(); };
-$('bHome').onclick = () => { leave(); store.set('lastRoom', null); mode=null; history.replaceState(null,'',location.pathname); $('app').classList.add('hide'); $('home').classList.remove('hide'); };
 
 /* ---------- Старт ---------- */
 const q = new URLSearchParams(location.search);
@@ -843,18 +1165,19 @@ if(PAGE==='say'){
   if(imp){ try{
     const c = JSON.parse(dec.decode(Uint8Array.from(atob(imp.replace(/-/g,'+').replace(/_/g,'/')), ch => ch.charCodeAt(0))));
     if(/^[0-9a-f]{24}$/.test(c.room||'')){
-      store.set('myRoom', c.room); store.set('turn', cleanTurn(c.turn)); store.set('stt', cleanStt(c.stt));
+      store.set('myRoom', c.room); store.set('turn', cleanTurn(c.turn)); store.set('turnAt', +c.turnAt||0); store.set('stt', cleanStt(c.stt));
       if(c.name) store.set('name', String(c.name).slice(0,40));
       toApp({t:'import', ok:true});
     } else toApp({t:'import', ok:false});
   }catch(e){ toApp({t:'import', ok:false}); } }
   if(q.get('m')==='near') enter('near', null);
   else enter('say', store.get('myRoom', null) || newRoom());
-  if(!SR && !sttCfg()) $('stx').textContent = 'Тут нет встроенного распознавания речи. Откройте в Google Chrome или включите распознавание через ИИ.';
+  if(!SR && !sttCfg()) tell('Тут нет встроенного распознавания речи. Откройте в Google Chrome или включите распознавание через ИИ.', 15000);
 } else {
-  const r = qr || store.get('lastRoom', null);
+  const r = (qr.length===24 ? qr : '') || store.get('lastRoom', null);
   if(r) enter('read', r); else $('home').classList.remove('hide');
 }
+setInterval(showState, 5000);
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

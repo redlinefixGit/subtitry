@@ -10,13 +10,18 @@ struct SubtitryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if model.configured {
-                    WebScreen().ignoresSafeArea()
-                } else {
-                    SetupView()
+            // Страница живёт всё время (в ней хранятся настройки), экран настройки лежит поверх неё.
+            ZStack {
+                WebScreen().ignoresSafeArea()
+                if model.configured && !model.pageReady {
+                    LoadingView().transition(.opacity)
+                }
+                if !model.configured {
+                    SetupView().transition(.opacity)
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: model.configured)
+            .animation(.easeOut(duration: 0.2), value: model.pageReady)
             .environmentObject(model)
             .onChange(of: phase) { _, now in
                 if now == .active { model.refreshIfStale() }

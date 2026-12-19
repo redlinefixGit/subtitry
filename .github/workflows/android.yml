@@ -42,7 +42,7 @@ jobs:
           KEYSTORE_FILE: ${{ steps.key.outputs.file }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: subtitry
-          VERSION_CODE: ${{ github.run_number }}
+          VERSION_CODE: ${{ github.run_number }}0
         run: |
           cd android
           if [ -n "$KEYSTORE_FILE" ]; then
