@@ -146,7 +146,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
       <button id="cFlip" class="hide" aria-label="Другая камера"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
     </div>
   </div>
-  <div id="fresh" class="fresh hide" role="status"><b>Это новая комната — дед её не видит</b>Чтобы разговаривать в своей, откройте здесь «ссылку для другого устройства» с компьютера или iPhone, где вы уже говорили с дедом (настройки → «Другое устройство»).</div>
+  <div id="fresh" class="fresh hide" role="status"><b>Это новая комната — дед её не видит</b>Чтобы разговаривать в своей, откройте здесь «ссылку для другого устройства» со старого компьютера или iPhone, или вставьте ссылку деда: настройки → «Другое устройство».</div>
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
   <button id="down" class="hide">↓ Вниз</button>
   <div id="sheet" class="sheet hide"><div class="panel" role="dialog" aria-label="Настройки"><div class="shead"><b>Настройки</b><button id="bClose" class="icon" aria-label="Закрыть">✕</button></div><div id="shareBox"></div></div></div>
@@ -1092,7 +1092,8 @@ function enter(m, r){
     + (desktop && window.Notification ? '<div class="sec"><h3>Уведомления</h3><div class="line"><span class="val" id="nSt"></span><button id="bNotif">Включить</button></div></div>' : '')
     + '<div class="sec"><h3>Сервер звонка</h3><div class="line"><span class="val" id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note"></div></div></div>'
     + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div><div id="sDbg" class="dbg"></div></div>'
-    + '<div class="sec"><h3>Другое устройство</h3><p>Чтобы говорить с дедом с другого компьютера или браузера, откройте там эту ссылку: он войдёт в эту же комнату со всеми настройками. Ссылка — как пароль, никому не пересылайте.</p><button id="bMove">Скопировать ссылку для другого устройства</button><div id="mMsg" class="note" style="margin-top:10px"></div></div>'
+    + '<div class="sec"><h3>Другое устройство</h3><p>Чтобы говорить с дедом с другого компьютера или браузера, откройте там эту ссылку: он войдёт в эту же комнату со всеми настройками. Ссылка — как пароль, никому не пересылайте.</p><button id="bMove">Скопировать ссылку для другого устройства</button><div id="mMsg" class="note" style="margin-top:10px"></div>'
+      + '<p style="margin-top:16px">Нет старого устройства? Вставьте ссылку деда (её стоит хранить в надёжном месте) — и это устройство подключится к его комнате. Сервер звонка и распознавание после этого настройте заново.</p><div class="tbox"><input type="text" id="jIn" placeholder="Ссылка деда или ссылка для другого устройства" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button id="bJoin">Войти в комнату деда</button></div><div id="jMsg" class="note"></div></div></div>'
     + (desktop
         ? '<div class="sec"><h3>Приложение на iPhone</h3><p>Перенесите эти настройки в приложение, чтобы телефон звонил, когда вам звонит дед.</p><button id="bPhone">Скопировать настройки для iPhone</button><div id="pMsg" class="note" style="margin-top:10px"></div></div>'
         : '<div class="sec"><h3>Звонки от деда</h3><div class="line"><span class="val" id="regSt"></span></div><div class="row" style="margin-top:6px"><button id="bReset">Перенести настройки заново</button></div></div>');
@@ -1121,6 +1122,17 @@ function enter(m, r){
     if($('bReset')) $('bReset').onclick = () => toApp({t:'reset'});
     $('bMove').onclick = () => navigator.clipboard.writeText(transferLink()).then(() => { $('mMsg').textContent = 'Скопировано. Откройте ссылку в другом браузере или на другом компьютере.'; },
       () => { $('mMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; });
+    $('bJoin').onclick = () => {
+      const v = $('jIn').value.trim();
+      const imp = v.match(/#import=(subs1:[A-Za-z0-9_-]+)/);
+      if(imp){ location.href = location.pathname + '#import=' + imp[1]; location.reload(); return; }
+      const r = (v.match(/(?:^|[^0-9a-f])([0-9a-f]{24})(?![0-9a-f])/i)||[])[1];
+      if(!r){ $('jMsg').textContent = 'Не похоже на ссылку деда: в ней должен быть длинный код после знака #.'; return; }
+      if(r.toLowerCase()===room){ $('jMsg').textContent = 'Вы уже в комнате деда.'; return; }
+      if(!confirm('Перейти в комнату деда? Текущая комната на этом устройстве будет заменена.')) return;
+      store.set('myRoom', r.toLowerCase()); store.set('roomFresh', false);
+      if(window.SUBS_APP) location.reload(); else location.href = location.pathname;
+    };
     if($('bPhone')) $('bPhone').onclick = () => {
       const code = transferCode();
       navigator.clipboard.writeText(code).then(() => { $('pMsg').textContent = 'Скопировано. Вставьте в приложении на iPhone. Это как пароль: никому не пересылайте.'; },
