@@ -21,5 +21,5 @@ adb shell am start -W -a android.intent.action.VIEW -d "subtitry://room/$ROOM" -
 sleep 8
 OUT="$OUT" node e2e.mjs
 code=$?
-adb logcat -d -t 400 | grep -iE "subtitry|chromium|webview|AndroidRuntime" | tail -150 > "$OUT/logcat.txt" || true
+adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 exit $code

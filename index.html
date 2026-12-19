@@ -98,6 +98,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
 .vid{position:relative;flex:none;height:42vh;background:#000}
 @media (min-width:700px){[data-page=say] .vid{height:56vh}}
 .vid #rv{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+@media (max-width:699px){.vid #rv{object-fit:cover}}   /* на телефоне видео во всю ширину, без чёрных полос */
 .vid #lv{position:absolute;right:12px;bottom:12px;width:28%;max-width:170px;border-radius:14px;border:2px solid rgba(255,255,255,.9);background:#222;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .vid #lv.off{opacity:.25}
 .ctl{position:absolute;left:12px;bottom:12px;display:flex;gap:10px}

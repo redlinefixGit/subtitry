@@ -55,7 +55,11 @@ async function dedPage() {
   adb('forward', '--remove-all');
   adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
   const b = await until('отладка WebView', async () => puppeteer.connect({ browserURL: 'http://127.0.0.1:9333', defaultViewport: null }), 30000);
-  const page = await until('страница деда', async () => (await b.pages()).find(p => p.url().includes('localhost:8791')), 30000);
+  const page = await until('страница деда', async () => {
+    const all = await b.pages();
+    const t = (await b.targets()).map(x => x.type() + ' ' + x.url()).join(' | ');
+    return all.find(p => p.url().includes('localhost:8791')) || (console.log('цели WebView:', t), null);
+  }, 30000);
   page.on('console', m => { if (m.type() === 'error') console.log('[дед]', m.text()); });
   return { b, page };
 }
