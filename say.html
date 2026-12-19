@@ -532,6 +532,7 @@ async function aiStart(){
   try{
     let tr = call.stream && call.state==='live' ? call.stream.getAudioTracks()[0] : null;
     if(!tr){
+      await releaseSystemCall();
       const own = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
       if(g!==ai.gen){ own.getTracks().forEach(t => t.stop()); return; }
       ai.own = own; tr = own.getAudioTracks()[0];
@@ -570,7 +571,7 @@ async function aiStart(){
     if(g!==ai.gen) return;
     ai.dbg.err = String(e && (e.name+': '+e.message) || e);
     rec.on = false; stopRec();
-    tell(e && e.name==='NotAllowedError' ? 'Нет доступа к микрофону. Разрешите его в настройках.' : 'Не удалось включить распознавание через ИИ', 10000);
+    tell((e && e.name==='NotAllowedError' ? 'Нет доступа к микрофону' : 'Не удалось включить распознавание через ИИ') + errName(e), 10000);
   }
 }
 function aiOpen(g){
@@ -685,6 +686,7 @@ async function getMedia(){
   try{ return await navigator.mediaDevices.getUserMedia({audio:a, video:{facingMode:'user', width:{ideal:640}, height:{ideal:480}}}); }
   catch(e){ return await navigator.mediaDevices.getUserMedia({audio:a}); }
 }
+const errName = e => e && e.name ? ' (' + e.name + (e.message ? ': ' + String(e.message).slice(0,60) : '') + ')' : '';
 const stopStream = s => { try{ s && s.getTracks().forEach(t => t.stop()); }catch(e){} };
 function newPC(){
   const pc = new RTCPeerConnection({iceServers:iceServers()});
@@ -779,14 +781,22 @@ function hangup(notify, msg){
   setCall('idle');
   if(msg) tell(msg, 6000);
 }
+// В приложении на iPhone: пока звонит или идёт системный вызов, iOS не даёт странице микрофон.
+// Просим приложение убрать системный вызов и ждём, пока звук освободится.
+async function releaseSystemCall(){
+  if(!window.SUBS_APP || !app.ringing) return;
+  toApp({t:'release'}); app.ringing = false;
+  await new Promise(r => setTimeout(r, 900));
+}
 async function startCall(){
   if(call.state!=='idle') return hangup(true);
   if(call.busy) return;
   call.busy = true;
   hideIncoming(true);
+  await releaseSystemCall();
   let stream;
   try{ stream = await getMedia(); }
-  catch(e){ call.busy = false; tell('Нет доступа к камере и микрофону', 8000); toApp({t:'call', state:'idle', why:'media'}); return; }
+  catch(e){ call.busy = false; tell('Нет доступа к камере и микрофону' + errName(e), 10000); toApp({t:'call', state:'idle', why:'media'}); return; }
   call.busy = false;
   if(call.state!=='idle'){ stopStream(stream); return; }
   call.stream = stream; $('lv').srcObject = stream; call.sid = rid(); setCall('ringing');
@@ -991,7 +1001,7 @@ $('bDecl').onclick = () => {
 /* ---------- Связь с приложением на iPhone ----------
    Приложение — оболочка вокруг этой страницы. Оно сообщает адрес для вызовов (VoIP) и то,
    что внук ответил на системном экране звонка; страница сообщает ему состояние разговора. */
-const app = Object.assign({voip:null, env:'prod', answer:false, goneT:null, reg:null}, window.SUBS_APP || {});
+const app = Object.assign({voip:null, env:'prod', answer:false, goneT:null, reg:null, ringing:false}, window.SUBS_APP || {});
 function toApp(o){ try{ window.webkit.messageHandlers.subs.postMessage(o); }catch(e){} }
 function regDevice(){
   const c = sttCfg();
@@ -1032,7 +1042,8 @@ function appAnswered(){
 window.subsNative = o => {
   o = o || {};
   if(o.voip && /^[0-9a-f]{32,200}$/.test(o.voip)){ app.voip = o.voip; app.env = o.env==='dev' ? 'dev' : 'prod'; regDevice(); }
-  if(o.answer) appAnswered();
+  if(o.ringing!==undefined) app.ringing = !!o.ringing;
+  if(o.answer){ app.ringing = true; appAnswered(); }
 };
 window.subsHangup = () => { app.answer = false; clearTimeout(app.goneT); hideIncoming(true); if(call.state!=='idle') hangup(true); };
 window.subsMute = on => setMute(on);

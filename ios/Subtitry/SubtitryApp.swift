@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// Приложение — оболочка вокруг страницы say.html: показывает системный экран входящего
@@ -26,7 +27,16 @@ struct SubtitryApp: App {
             .onChange(of: phase) { _, now in
                 if now == .active { model.refreshIfStale() }
             }
+            .onChange(of: model.configured) { _, on in if on { askMediaAccess() } }
+            .onAppear { if model.configured { askMediaAccess() } }
         }
+    }
+}
+
+/// Разрешения на микрофон и камеру спрашиваем заранее, при запуске, а не в разгар звонка.
+private func askMediaAccess() {
+    for type in [AVMediaType.audio, .video] where AVCaptureDevice.authorizationStatus(for: type) == .notDetermined {
+        AVCaptureDevice.requestAccess(for: type) { _ in }
     }
 }
 

@@ -64,6 +64,14 @@ final class CallManager: NSObject {
         }
     }
 
+    /// Страница готова начать разговор сама: системный вызов больше не нужен. Пока он звонит
+    /// или идёт, iOS держит звук за собой и не даёт странице микрофон, поэтому убираем его.
+    func release() {
+        guard let id = current else { return }
+        provider.reportCall(with: id, endedAt: nil, reason: .answeredElsewhere)
+        clear()
+    }
+
     /// Дед отменил вызов, пока iPhone звонил.
     func incomingGone() {
         guard let id = current, !answered else { return }
@@ -72,6 +80,7 @@ final class CallManager: NSObject {
     }
 
     private func clear() {
+        if current != nil { AppModel.shared.js("window.subsNative && subsNative({ringing: false})") }
         ringTimeout?.cancel()
         ringTimeout = nil
         watchdog?.cancel()
@@ -115,6 +124,7 @@ extension CallManager: PKPushRegistryDelegate {
             self.sawActive = false
             // Заранее загружаем страницу, чтобы после ответа звонок начался быстрее.
             AppModel.shared.ensureLoaded()
+            AppModel.shared.js("window.subsNative && subsNative({ringing: true})")
             let timeout = DispatchWorkItem { [weak self] in
                 guard let self, self.current == id, !self.answered else { return }
                 self.provider.reportCall(with: id, endedAt: nil, reason: .unanswered)
@@ -137,8 +147,7 @@ extension CallManager: CXProviderDelegate {
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         ringTimeout?.cancel()
         answered = true
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .videoChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
+        // Звуком управляет сам встроенный браузер: приложение настройки звука не трогает.
         AppModel.shared.answered()
         // Если страница так и не начала звонок (не открылась, нет связи, телефон не разблокировали),
         // системный звонок не должен висеть бесконечно.

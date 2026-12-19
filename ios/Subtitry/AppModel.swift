@@ -105,7 +105,9 @@ final class AppModel: NSObject, ObservableObject {
     // MARK: Настройка
 
     func importSettings(_ raw: String) {
-        let code = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Подходит и сам код subs1:…, и «ссылка для другого устройства» (…say.html#import=subs1:…).
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = trimmed.range(of: "subs1:[A-Za-z0-9_-]+", options: .regularExpression).map { String(trimmed[$0]) } ?? trimmed
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
         guard code.hasPrefix("subs1:"), code.count > 30, code.count < 4000,
               code.dropFirst(6).unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
@@ -195,6 +197,8 @@ extension AppModel: WKScriptMessageHandler {
             let state = body["state"] as? String ?? ""
             setPageState(state)
             onCallState?(state, body["why"] as? String)
+        case "release":
+            CallManager.shared.release()
         case "incoming":
             // Дед перестал звонить (передумал или внук отклонил на странице): убираем системный звонок.
             if (body["on"] as? Bool) == false { CallManager.shared.incomingGone() }
