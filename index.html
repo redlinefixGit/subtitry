@@ -485,7 +485,15 @@ function audioCtx(){
   if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); actx.onstatechange = () => { ai.dbg.ctx = actx.state; }; }catch(e){ actx = null; } }
   return actx;
 }
-function unlockAudio(){ const c = (actx || (mode==='say' ? audioCtx() : null)); if(c && c.state!=='running') c.resume().catch(()=>{}); }
+function unlockAudio(){
+  // Распознавание включено, а звук так и не пошёл (iOS не запустила или прервала звуковой модуль):
+  // создаём модуль заново прямо в момент касания — так iOS запускает звук надёжнее всего.
+  if((ai.on || (rec.on && mode==='say' && sttCfg())) && !ai.dbg.chunks && (!actx || actx.state!=='running')){
+    const old = actx; actx = null; audioCtx(); try{ old && old.close(); }catch(e){}
+    ai.wl = null; if(ai.on) recRestart(); else aiStart(); return;
+  }
+  const c = (actx || (mode==='say' ? audioCtx() : null)); if(c && c.state!=='running') c.resume().catch(()=>{});
+}
 ['touchend','click','keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, {passive:true, capture:true}));
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible') unlockAudio(); });
 
@@ -687,6 +695,40 @@ async function getMedia(){
   catch(e){ return await navigator.mediaDevices.getUserMedia({audio:a}); }
 }
 const errName = e => e && e.name ? ' (' + e.name + (e.message ? ': ' + String(e.message).slice(0,60) : '') + ')' : '';
+// Сторож микрофона: iOS может заглушить или отключить микрофон посреди звонка (перестройка звука после
+// системного вызова, уход в фон). Тогда берём микрофон заново и подменяем его в разговоре и в распознавании.
+function watchMic(stream){
+  const t = stream && stream.getAudioTracks()[0]; if(!t) return;
+  const check = () => setTimeout(() => {
+    if(call.stream!==stream || call.state==='idle') return;
+    const cur = stream.getAudioTracks()[0];
+    if(!cur || cur.readyState==='ended' || cur.muted) reacquireMic();
+  }, 1500);
+  t.onmute = check; t.onended = check;
+}
+let reacq = false;
+async function reacquireMic(){
+  if(reacq || !call.stream || call.state==='idle') return;
+  reacq = true;
+  try{
+    await releaseSystemCall();
+    const s = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+    const t = s.getAudioTracks()[0]; if(!t || !call.stream){ stopStream(s); return; }
+    const old = call.stream.getAudioTracks()[0];
+    if(call.pc){ const snd = call.pc.getSenders().find(x => x.track===old || (x.track && x.track.kind==='audio') || (!x.track && old)); if(snd) await snd.replaceTrack(t); }
+    if(old){ call.stream.removeTrack(old); try{ old.stop(); }catch(e){} }
+    call.stream.addTrack(t); t.enabled = !call.muted;
+    watchMic(call.stream);
+    if(rec.on) recRestart();
+    tell('Микрофон переподключён', 4000);
+  }catch(e){ tell('Микрофон недоступен' + errName(e), 10000); }
+  finally{ reacq = false; }
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState!=='visible' || !call.stream || call.state==='idle') return;
+  const t = call.stream.getAudioTracks()[0];
+  if(!t || t.readyState==='ended' || t.muted) reacquireMic();
+});
 const stopStream = s => { try{ s && s.getTracks().forEach(t => t.stop()); }catch(e){} };
 function newPC(){
   const pc = new RTCPeerConnection({iceServers:iceServers()});
@@ -786,7 +828,7 @@ function hangup(notify, msg){
 async function releaseSystemCall(){
   if(!window.SUBS_APP || !app.ringing) return;
   toApp({t:'release'}); app.ringing = false;
-  await new Promise(r => setTimeout(r, 900));
+  await new Promise(r => setTimeout(r, 1600));   // iOS перестраивает звук после системного вызова не сразу
 }
 async function startCall(){
   if(call.state!=='idle') return hangup(true);
@@ -799,7 +841,7 @@ async function startCall(){
   catch(e){ call.busy = false; tell('Нет доступа к камере и микрофону' + errName(e), 10000); toApp({t:'call', state:'idle', why:'media'}); return; }
   call.busy = false;
   if(call.state!=='idle'){ stopStream(stream); return; }
-  call.stream = stream; $('lv').srcObject = stream; call.sid = rid(); setCall('ringing');
+  call.stream = stream; watchMic(stream); $('lv').srcObject = stream; call.sid = rid(); setCall('ringing');
   sendCfg();
   const ring = () => csend({k:'ring', sid:call.sid, who:store.get('name','Внук')});
   ring(); call.ringT = setInterval(ring, 2000);
@@ -815,7 +857,7 @@ async function answer(){
   if(!stream){ try{ stream = await getMedia(); }catch(e){ call.busy = false; hangup(true, 'Нет доступа к камере и микрофону'); return; } }
   call.busy = false;
   if(call.sid!==s || call.state!=='connecting'){ stopStream(stream); return; }
-  call.stream = stream; $('lv').srcObject = stream; csend({k:'ans', sid:s});
+  call.stream = stream; watchMic(stream); $('lv').srcObject = stream; csend({k:'ans', sid:s});
   clearTimeout(call.tmo);
   call.tmo = setTimeout(() => { if(call.sid===s && call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 40000);
 }
@@ -1154,7 +1196,8 @@ function enter(m, r){
     enter.dbgT = setInterval(() => {
       if(!shareOpen || !$('sDbg')) return;
       const d = ai.dbg;
-      $('sDbg').textContent = sttCfg() ? 'Состояние: ' + (ai.on ? 'включено' : 'выключено') + ' · звук: ' + d.ctx + ', ' + d.rate + ' Гц, ' + d.via + ' · громкость: ' + Math.round(d.peak*1000) + ' · порций: ' + d.chunks + ', отправлено: ' + d.sent + ' · сервер: ' + d.ws + (d.err ? ' · ошибка: ' + d.err : '') : '';
+      const mt = call.stream && call.stream.getAudioTracks()[0];
+      $('sDbg').textContent = (mt ? 'Микрофон звонка: ' + (mt.readyState==='ended' ? 'отключён' : mt.muted ? 'заглушён системой' : mt.enabled ? 'работает' : 'выключен кнопкой') + ' · ' : '') + (sttCfg() ? 'Состояние: ' + (ai.on ? 'включено' : 'выключено') + ' · звук: ' + d.ctx + ', ' + d.rate + ' Гц, ' + d.via + ' · громкость: ' + Math.round(d.peak*1000) + ' · порций: ' + d.chunks + ', отправлено: ' + d.sent + ' · сервер: ' + d.ws + (d.err ? ' · ошибка: ' + d.err : '') : '');
     }, 700);
     const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'Через ИИ: '+c.host : (SR ? 'Встроенное в браузер' : 'Не работает в этом браузере: настройте ИИ'); return c; };
     sShow();
