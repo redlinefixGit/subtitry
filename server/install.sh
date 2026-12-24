@@ -65,6 +65,31 @@ else
   echo "Ключ Apple ($APNS) не найден: вызовы на iPhone пока выключены, остальное работает."
 fi
 
+# --- 2б. Telegram: сообщение, когда звонит дед (необязательно) --------------
+if ! grep -q '^TELEGRAM_BOT_TOKEN=' "$ENVF" && [ -t 0 ]; then
+  echo
+  echo "Сообщения в Telegram, когда звонит дед. Создайте бота у @BotFather (команда /newbot) и вставьте его токен."
+  read -r -s -p "Токен бота (Enter — пропустить): " TGT; echo
+  if [[ "$TGT" =~ ^[0-9]{5,}:[A-Za-z0-9_-]{30,}$ ]]; then
+    echo "Теперь откройте своего бота в Telegram и отправьте ему любое сообщение, например /start."
+    read -r -p "Отправили? Нажмите Enter… " _
+    CHAT=""
+    for i in 1 2 3 4 5 6; do
+      CHAT=$(curl -fsS --max-time 10 "https://api.telegram.org/bot$TGT/getUpdates" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const u=JSON.parse(d).result||[];for(let i=u.length-1;i>=0;i--){const m=u[i].message||u[i].my_chat_member;if(m&&m.chat&&m.chat.type==="private"){console.log(m.chat.id);return}}}catch(e){}})' || true)
+      [ -n "$CHAT" ] && break; sleep 3
+    done
+    if [ -n "$CHAT" ]; then
+      printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' "$TGT" "$CHAT" >> "$ENVF"
+      curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "{\"chat_id\":$CHAT,\"text\":\"Готово: сюда будут приходить сообщения, когда звонит дед.\"}" "https://api.telegram.org/bot$TGT/sendMessage" >/dev/null && echo "Telegram настроен, бот прислал проверочное сообщение."
+    else
+      echo "Не нашёл вашего сообщения боту. Отправьте ему /start и запустите скрипт снова."
+    fi
+  elif [ -n "$TGT" ]; then
+    echo "Токен не похож на токен бота, Telegram пока не настроен."
+  fi
+  unset TGT
+fi
+
 # --- 3. Сертификат: копия для сервиса и перезапуск после продления -----------
 cat > /etc/letsencrypt/renewal-hooks/deploy/subtitry.sh <<EOF
 #!/bin/sh

@@ -71,6 +71,20 @@ p.lead{color:var(--mute);margin:0 0 24px}
 [data-mode=near] .mic{grid-column:1/-1;min-height:64px;font-size:20px}
 #bSend{width:52px;padding:0;display:grid;place-items:center}
 /* нижняя кнопка деда */
+.clr{font-size:17px;padding:0 14px;white-space:nowrap}
+.foot .clr{grid-column:1/-1}
+@media (min-width:700px){.foot{grid-template-columns:auto auto 1fr auto}.foot .clr{grid-column:auto}}
+/* ожидание: дед звонит внуку, звонок соединяется или восстанавливается */
+.wout{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center}
+.wout b{font-size:44px;line-height:1.1}
+.wout span{font-size:26px;line-height:1.3;color:var(--mute);text-wrap:balance}
+.vwait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(10,10,10,.62);color:#fff;text-align:center;padding:20px}
+.vwait b{font-size:34px;line-height:1.15}
+.vwait span{font-size:22px;opacity:.85}
+.spin{width:64px;height:64px;border-radius:50%;border:7px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;animation:spin 1s linear infinite}
+.wout .spin{color:var(--ok);width:84px;height:84px}
+@keyframes spin{to{transform:rotate(360deg)}}
+[data-wait=out] #feed,[data-wait=out] #down{display:none!important}
 .rfoot{flex:none;border-top:1px solid var(--line);padding:12px 12px max(12px,env(safe-area-inset-bottom))}
 .rfoot button{display:block;width:100%;min-height:78px;font-size:26px;border-radius:22px;background:var(--ok);color:#fff}
 .rfoot button.on{background:var(--bad)}
@@ -117,7 +131,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 45%,transparent)}70%{box-shadow:0 0 0 34px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @keyframes up{from{transform:translateY(28px);opacity:0}}
 @keyframes fade{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){.msg{transition:none}.ans,.sheet,.panel,[data-page=read] .ring{animation:none}button{transition:none}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}.msg{transition:none}.ans,.sheet,.panel,[data-page=read] .ring{animation:none}button{transition:none}}
 </style>
 </head>
 <body data-page="say">
@@ -140,6 +154,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
   <div id="vid" class="vid hide">
     <video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video>
     <div id="vnote" class="vnote hide"></div>
+    <div id="vwait" class="vwait hide" role="status"><div class="spin"></div><b id="vwt">Соединяю…</b><span>Подождите, пожалуйста</span></div>
     <div class="ctl sayonly" id="ctl">
       <button id="cMic" aria-label="Выключить микрофон"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16" style="display:none"/></svg></button>
       <button id="cCam" aria-label="Выключить камеру"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3"/><path class="slash" d="M3 3l18 18" style="display:none"/></svg></button>
@@ -147,6 +162,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
     </div>
   </div>
   <div id="fresh" class="fresh hide" role="status"><b>Это новая комната — дед её не видит</b>Чтобы разговаривать в своей, откройте здесь «ссылку для другого устройства» со старого компьютера или iPhone, или вставьте ссылку деда: настройки → «Другое устройство».</div>
+  <div id="wout" class="wout hide" role="status"><div class="spin"></div><b>Звоню внуку…</b><span id="wos">Подождите, пожалуйста. Внук получил уведомление и скоро ответит.</span></div>
   <div id="feed"><div class="empty" id="empty">Здесь появится текст</div></div>
   <button id="down" class="hide">↓ Вниз</button>
   <div id="sheet" class="sheet hide"><div class="panel" role="dialog" aria-label="Настройки"><div class="shead"><b>Настройки</b><button id="bClose" class="icon" aria-label="Закрыть">✕</button></div><div id="shareBox"></div></div></div>
@@ -155,6 +171,7 @@ p.lead{color:var(--mute);margin:0 0 24px}
   <div class="foot hide" id="foot">
     <button class="callb hide" id="bCall">📞 Позвонить деду</button>
     <button class="mic" id="bMic">🎤 Начать</button>
+    <button class="clr hide" id="bClear" aria-label="Очистить текст у деда и у себя">🧹 Очистить</button>
     <input type="text" id="typed" placeholder="Написать текстом…" enterkeyhint="send" autocomplete="off">
     <button id="bSend" class="pri" aria-label="Отправить"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </div>
@@ -256,7 +273,7 @@ function bus(r){
   links.forEach(l => l.close()); links = []; KEY = null; RING = null;
   roomKeys(r).then(k => {
     if(room!==r || links.length) return;
-    KEY = k.key; RING = k.ring; regDevice();
+    KEY = k.key; RING = k.ring; regDevice(); tgWatch(false);
     // Как только канал поднялся (в том числе после обрыва), сразу говорим «я здесь».
     const onUp = () => { clearTimeout(upT); upT = setTimeout(announce, 600); };
     links = BROKERS.map(u => new Link(u, k.topic, onRaw, showState, onUp));
@@ -338,7 +355,19 @@ function upsert(m){
   if(stick) $('feed').scrollTop = $('feed').scrollHeight;
   if(m.fin && (!prev || !prev.fin)) saveHist();   // в историю — каждая строка, как только она готова
 }
-function saveHist(){ if(mode==='say') store.set('hist.'+room, [...lines.values()].filter(x=>x.fin).slice(-30)); }
+function saveHist(){ if(mode==='say') store.set('hist.'+room, [...lines.values()].filter(x=>x.fin && (x.at||0) > clearAt()).slice(-30)); }
+/* Очистка: внук стирает текст у себя и у деда. Время очистки запоминается, поэтому старый текст
+   не возвращается ни из истории, ни от другого устройства внука, ни после перезагрузки у деда. */
+const clearAt = () => store.get('clearAt.'+room, 0);
+function clearFeed(at){
+  store.set('clearAt.'+room, Math.max(clearAt(), +at||now()));
+  lines.clear(); rec.cur = null; stick = true;
+  if(mode==='say') store.set('hist.'+room, []);
+  $('feed').innerHTML = '<div class="empty" id="empty">'+(mode==='read' ? 'Ждём, когда внук начнёт говорить' : 'Экран очищен, у деда тоже')+'</div>';
+  $('down').classList.add('hide');
+}
+const lastLineAt = () => { let t = 0; for(const x of lines.values()) t = Math.max(t, x.at||0); return t; };
+function clearAll(){ const at = now(); clearFeed(at); send({k:'clear', at}); }
 $('feed').addEventListener('scroll', () => {
   const f=$('feed'); stick = f.scrollHeight - f.scrollTop - f.clientHeight < 60;
   $('down').classList.toggle('hide', stick);
@@ -365,7 +394,8 @@ function onWire(m){
     if(!was) showState();
     if(mode==='say' && m.role==='read' && store.get('roomFresh', false)){ store.set('roomFresh', false); freshShow(); }
   }
-  if(m.k==='line') upsert({id:String(m.id), who:m.who, text:m.text, fin:m.fin, from:m.from});
+  if(m.k==='line'){ if(!(m.at && +m.at <= clearAt())) upsert({id:String(m.id), who:m.who, text:m.text, fin:m.fin, from:m.from, at:+m.at||now()}); }
+  else if(m.k==='clear'){ if((+m.at||0) > clearAt()) clearFeed(+m.at); }
   else if(m.k==='hello' && mode==='say') sendSync();
   else if(m.k==='cfg' && mode==='read') applyCfg(m);
   else if(m.k==='turn' && mode==='read') applyCfg({turn:m.cfg||undefined, srv:m.srv||undefined});   // от старой версии страницы внука
@@ -374,12 +404,18 @@ function onWire(m){
   else if(m.k==='unwant' && mode==='say') hideIncoming();
   else if(m.k==='decline' && mode==='read'){ if(out.on) wantStop('Внук сейчас не может ответить'); }
   else if(m.k==='ring'||m.k==='ans'||m.k==='sdp'||m.k==='bye') onCall(m);
-  else if(m.k==='sync' && mode==='read') (m.lines||[]).slice(-30).forEach(x => { if(x && !lines.has(String(x.id))) upsert({id:String(x.id), who:x.who, text:x.text, fin:true}); });
+  else if(m.k==='sync' && mode==='read'){
+    if((+m.clearAt||0) > clearAt()) clearFeed(+m.clearAt);
+    const ca = clearAt();
+    (m.lines||[]).slice(-30).forEach(x => { if(x && !lines.has(String(x.id)) && (!ca || (+x.at||0) > ca)) upsert({id:String(x.id), who:x.who, text:x.text, fin:true, at:+x.at||0}); });
+  }
 }
 // Внук отвечает деду всем, что тому нужно: недавний текст, шрифт, сервер звонка.
 function sendSync(){
-  const h=[...lines.values()].filter(x=>x.fin).slice(-15);
-  send({k:'sync', lines:h.map(x=>({id:x.id, who:x.who, text:x.text}))});
+  // Только свежий разговор: после очистки и не старше трёх часов.
+  const from = Math.max(clearAt(), now() - 3*3600*1000);
+  const h=[...lines.values()].filter(x=>x.fin && (x.at||0) > from).slice(-15);
+  send({k:'sync', clearAt:clearAt(), lines:h.map(x=>({id:x.id, who:x.who, text:x.text, at:x.at}))});
   sendCfg();
 }
 // Настройки уходят деду, только если они на этом устройстве заданы: пустые значения не стирают
@@ -404,7 +440,16 @@ function applyCfg(m){
 let flash = {msg:'', until:0};
 function tell(msg, ms){ flash = {msg:String(msg), until:now()+(ms||6000)}; showState(); }
 function untell(msg){ if(flash.msg===msg){ flash.until = 0; showState(); } }
+function waitShow(){
+  const outW = mode==='read' && (out.on || out.busy) && call.state==='idle';
+  $('wout').classList.toggle('hide', !outW);
+  if(outW) document.body.dataset.wait = 'out'; else delete document.body.dataset.wait;
+  const vw = call.state==='connecting' || (call.state==='live' && call.lost);
+  $('vwait').classList.toggle('hide', !vw);
+  if(vw) $('vwt').textContent = call.lost ? 'Связь прервалась. Восстанавливаю…' : call.redial ? 'Восстанавливаю звонок…' : 'Соединяю…';
+}
 function showState(){
+  waitShow();
   const on = links.some(l => l.up), peer = peerOnline();
   const d = $('dot');
   d.className = 'dot' + (mode==='near' ? (rec.on ? ' peer' : '') : !on ? '' : (call.state!=='idle' || out.on) ? ' wait' : peer ? ' peer' : ' on');
@@ -428,11 +473,11 @@ function lineId(){ return ME+'-'+now().toString(36)+Math.random().toString(36).s
 function emit(text, fin){
   if(!rec.cur) rec.cur = lineId();
   rec.ver++;
-  const m = {id:rec.cur, who: mode==='say' ? store.get('name','Внук') : '', text, fin};
+  const m = {id:rec.cur, who: mode==='say' ? store.get('name','Внук') : '', text, fin, at:now()};
   upsert(m);
   if(mode==='say'){
     const t = now();
-    if(fin || t-rec.lastSent > 350){ rec.lastSent = t; send({k:'line', id:m.id, v:rec.ver, who:m.who, text, fin}); }
+    if(fin || t-rec.lastSent > 350){ rec.lastSent = t; send({k:'line', id:m.id, v:rec.ver, who:m.who, text, fin, at:m.at}); }
   }
   if(fin) rec.cur = null;
 }
@@ -671,7 +716,7 @@ function turnServers(c, tlsOnly, plainOnly){
 }
 const myTurn = () => cleanTurn(store.get('turn', null));
 const iceServers = () => STUN.concat(window.TURN||[], turnServers(myTurn()));
-const call = {pc:null, sid:null, peer:null, stream:null, state:'idle', ringT:null, tmo:null, lostT:null, auto:false, via:'', busy:false, lost:false, restarts:0, bye:null, facing:'user', muted:false, camOff:false};
+const call = {pc:null, sid:null, peer:null, stream:null, state:'idle', ringT:null, tmo:null, lostT:null, lostI:null, auto:false, via:'', busy:false, lost:false, restarts:0, bye:null, facing:'user', muted:false, camOff:false, relay:false, redial:false, redials:[], redialUntil:0, redialPeer:null};
 function cleanHost(h){ h = String(h||'').trim().toLowerCase(); return /^[a-z0-9.-]{3,100}(:\d{2,5})?$/.test(h) ? h : null; }
 // Проверка сервера: собираем кандидатов только через релей и смотрим, выдал ли он адрес.
 async function relayOk(servers){
@@ -738,25 +783,37 @@ function newPC(){
     if(pc!==call.pc) return;
     const st = pc.connectionState;
     if(st==='connected'){
-      clearTimeout(call.tmo); clearTimeout(call.lostT);
+      clearTimeout(call.tmo); clearTimeout(call.lostT); clearInterval(call.lostI); call.lostT = null; call.lostI = null; call.restarts = 0;
       if(call.lost){ call.lost = false; showState(); }
       if(call.state!=='live'){ setCall('live'); }
       route(pc);
     } else if(st==='disconnected' || st==='failed'){
-      if(call.state!=='live') { if(st==='failed') hangup(true, 'Не удалось соединиться'); return; }
+      if(call.state!=='live'){
+        // Напрямую не соединилось: внук пробует ещё раз только через свой сервер. Дед ждёт новое предложение.
+        if(st==='failed' && mode==='say'){
+          if(!call.relay && myTurn()){ call.relay = true; try{ pc.setConfiguration({iceServers:iceServers(), iceTransportPolicy:'relay'}); }catch(e){} restartIce(pc); }
+          else if(call.restarts < 3) restartIce(pc);
+          else hangup(true, 'Не удалось соединиться');
+        }
+        return;
+      }
       lost(pc, st==='failed');
     }
   };
   return pc;
 }
 // Связь посреди разговора прервалась (смена сети, туннель): пробуем восстановить, не сбрасывая звонок.
+// Новое предложение уходит повторно, пока связь не вернётся: одно сообщение по пути может потеряться.
 function lost(pc, failed){
   call.lost = true; showState();
-  if(mode==='say' && (failed || !call.lostT)) setTimeout(() => restartIce(pc), failed ? 0 : 4000);
-  if(!call.lostT) call.lostT = setTimeout(() => { if(call.pc===pc && pc.connectionState!=='connected') hangup(true, 'Связь потеряна'); }, 30000);
+  if(mode==='say'){
+    if(failed || !call.lostT) setTimeout(() => restartIce(pc), failed ? 0 : 2500);
+    if(!call.lostI) call.lostI = setInterval(() => { if(call.pc!==pc || pc.connectionState==='connected'){ clearInterval(call.lostI); call.lostI = null; return; } restartIce(pc); }, 7000);
+  }
+  if(!call.lostT) call.lostT = setTimeout(() => { if(call.pc===pc && pc.connectionState!=='connected') hangup(true, mode==='read' ? 'Связь оборвалась. Внук сейчас перезвонит' : 'Связь потеряна', 'lost'); }, 60000);
 }
 async function restartIce(pc){
-  if(call.pc!==pc || pc.connectionState==='connected' || call.restarts>=4) return;
+  if(call.pc!==pc || pc.connectionState==='connected' || call.restarts>=12) return;
   call.restarts++;
   try{
     pc.restartIce && pc.restartIce();
@@ -802,7 +859,10 @@ function setCall(st){
   if(mode==='say'){
     $('bCall').classList.toggle('on', st!=='idle'); $('bCall').textContent = st==='idle' ? '📞 Позвонить деду' : '✕ Завершить';
     shareVis();
-    if(st==='live' && was!=='live'){ if(rec.on) recRestart(); else { call.auto=true; startRec(); } }
+    if(st==='live' && was!=='live'){
+      if(!call.redial && lines.size && now()-lastLineAt() > 20*60*1000) clearAll();   // новый разговор — чистый экран
+      if(rec.on) recRestart(); else { call.auto=true; startRec(); }
+    }
   }
   if(mode==='read') backBtn();
   ctlShow();
@@ -811,13 +871,22 @@ function setCall(st){
   if(stick) $('feed').scrollTop = $('feed').scrollHeight;
   showState();
 }
-function hangup(notify, msg){
-  if(notify && call.sid) csend({k:'bye', sid:call.sid});
-  clearInterval(call.ringT); clearTimeout(call.tmo); clearTimeout(call.lostT);
+function hangup(notify, msg, why){
+  if(notify && call.sid) csend({k:'bye', sid:call.sid, why:why||''});
+  const wasPeer = call.peer, wasLive = call.state==='live';
+  clearInterval(call.ringT); clearTimeout(call.tmo); clearTimeout(call.lostT); clearInterval(call.lostI); call.lostI = null;
   if(call.pc){ try{ call.pc.close(); }catch(e){} }
   stopStream(call.stream);
   $('rv').srcObject = null; $('lv').srcObject = null;
-  Object.assign(call, {pc:null, stream:null, sid:null, peer:null, via:'', lost:false, restarts:0, bye:null, lostT:null, muted:false, camOff:false, facing:'user'});
+  Object.assign(call, {pc:null, stream:null, sid:null, peer:null, via:'', lost:false, restarts:0, bye:null, lostT:null, muted:false, camOff:false, facing:'user', relay:false, redial:false});
+  // Разговор оборвался из-за связи: внук сам перезванивает, страница деда отвечает без кнопки.
+  if(why==='lost' && wasLive){
+    if(mode==='read'){ call.redialUntil = now()+120000; call.redialPeer = wasPeer; }
+    else if(mode==='say'){
+      call.redials = call.redials.filter(t => now()-t < 300000);
+      if(call.redials.length < 3){ call.redials.push(now()); msg = 'Связь оборвалась, перезваниваю…'; setTimeout(() => { if(call.state==='idle' && !call.busy){ startCall(true); } }, 1500); }
+    }
+  }
   if(mode==='say' && call.auto){ call.auto=false; stopRec(); }
   else if(mode==='say' && rec.on) recRestart();
   setCall('idle');
@@ -830,8 +899,9 @@ async function releaseSystemCall(){
   toApp({t:'release'}); app.ringing = false;
   await new Promise(r => setTimeout(r, 1600));   // iOS перестраивает звук после системного вызова не сразу
 }
-async function startCall(){
+async function startCall(redial){
   if(call.state!=='idle') return hangup(true);
+  if(redial!==true) redial = false;
   if(call.busy) return;
   call.busy = true;
   hideIncoming(true);
@@ -841,11 +911,11 @@ async function startCall(){
   catch(e){ call.busy = false; tell('Нет доступа к камере и микрофону' + errName(e), 10000); toApp({t:'call', state:'idle', why:'media'}); return; }
   call.busy = false;
   if(call.state!=='idle'){ stopStream(stream); return; }
-  call.stream = stream; watchMic(stream); $('lv').srcObject = stream; call.sid = rid(); setCall('ringing');
+  call.stream = stream; watchMic(stream); $('lv').srcObject = stream; call.sid = rid(); call.redial = redial; setCall('ringing');
   sendCfg();
-  const ring = () => csend({k:'ring', sid:call.sid, who:store.get('name','Внук')});
+  const ring = () => csend({k:'ring', sid:call.sid, who:store.get('name','Внук'), redial});
   ring(); call.ringT = setInterval(ring, 2000);
-  call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(true, 'Дед не ответил'); }, 60000);
+  call.tmo = setTimeout(() => { if(call.state==='ringing') hangup(true, redial ? 'Не получилось перезвонить, позвоните ещё раз' : 'Дед не ответил'); }, redial ? 45000 : 90000);
 }
 async function answer(){
   if(call.state!=='ringing' || call.busy) return;
@@ -859,7 +929,7 @@ async function answer(){
   if(call.sid!==s || call.state!=='connecting'){ stopStream(stream); return; }
   call.stream = stream; watchMic(stream); $('lv').srcObject = stream; csend({k:'ans', sid:s});
   clearTimeout(call.tmo);
-  call.tmo = setTimeout(() => { if(call.sid===s && call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 40000);
+  call.tmo = setTimeout(() => { if(call.sid===s && call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 75000);
 }
 async function onCall(m){
   if(mode==='read'){
@@ -871,6 +941,7 @@ async function onCall(m){
       if(call.state==='idle'){
         call.sid = m.sid; call.peer = m.from; $('rwho').textContent = 'Звонит ' + String(m.who||'внук').slice(0,40); setCall('ringing');
         if(out.on || out.busy){ answer(); return; }   // дед сам звонил: отвечаем без кнопки
+        if(m.redial && now() < call.redialUntil && m.from===call.redialPeer){ call.redialUntil = 0; call.redial = true; answer(); return; }   // внук перезванивает после обрыва
       }
       if(call.sid===m.sid && call.state==='ringing'){
         buzz([500,200,500]);
@@ -891,7 +962,7 @@ async function onCall(m){
         await gathered(pc);
         if(call.pc===pc) csend({k:'sdp', sid:call.sid, t:'answer', sdp:pc.localDescription.sdp});
       }catch(e){ if(call.pc===pc && !m.restart) hangup(true, 'Не удалось соединиться'); }
-    } else if(m.k==='bye') hangup(false, 'Звонок завершён');
+    } else if(m.k==='bye') hangup(false, m.why==='lost' ? 'Связь оборвалась. Внук сейчас перезвонит' : 'Звонок завершён', m.why==='lost' ? 'lost' : '');
   } else if(mode==='say'){
     // Дед ответил другому устройству внука — здесь звонок больше не нужен.
     if(m.k==='ans' && m.sid!==call.sid){ hideIncoming(true); if(call.state==='ringing') hangup(false, 'Дед ответил на другом устройстве'); return; }
@@ -906,11 +977,11 @@ async function onCall(m){
       }catch(e){ if(call.pc===pc) hangup(true, 'Не удалось соединиться'); return; }
       if(call.pc!==pc) return;
       csend({k:'sdp', sid:call.sid, t:'offer', sdp:pc.localDescription.sdp});
-      call.tmo = setTimeout(() => { if(call.pc===pc && call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 40000);
+      call.tmo = setTimeout(() => { if(call.pc===pc && call.state!=='live') hangup(true, 'Не удалось соединиться'); }, 75000);
     } else if(call.peer && m.from!==call.peer){ return; }
     else if(m.k==='sdp' && m.t==='answer' && call.pc && call.pc.signalingState==='have-local-offer'){
       try{ await call.pc.setRemoteDescription({type:'answer', sdp:m.sdp}); }catch(e){}
-    } else if(m.k==='bye') hangup(false, call.state==='ringing' ? 'Дед отклонил звонок' : 'Дед завершил звонок');
+    } else if(m.k==='bye') hangup(false, call.state==='ringing' ? 'Дед отклонил звонок' : m.why==='lost' ? 'Связь оборвалась' : 'Дед завершил звонок', m.why==='lost' ? 'lost' : '');
   }
 }
 // Управление звонком у внука: микрофон, камера, другая камера.
@@ -975,13 +1046,20 @@ async function wantStart(){
   // Пока ждали камеру, внук уже позвонил сам — просто отвечаем.
   if(call.state==='ringing'){ answer(); return; }
   if(call.state!=='idle'){ stopStream(out.stream); out.stream = null; backBtn(); return; }
-  out.on = true; flash.until = 0;
+  out.on = true; flash.until = 0; $('wos').textContent = 'Подождите, пожалуйста. Внук получил уведомление и скоро ответит.';
   const ask = () => csend({k:'want', who:'Дед'});
   ask(); out.t = setInterval(ask, 2000);
-  out.tmo = setTimeout(() => wantStop('Внук не ответил'), 60000);
-  const srv = cleanHost(store.get('srv', null));
-  if(srv && RING) fetch(httpBase(srv)+'/call/ring', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, who:'Дед'})}).catch(()=>{});
+  out.tmo = setTimeout(() => { wantStop('Внук не ответил. Он увидит, что вы звонили'); notifyServer(true); }, 180000);
+  notifyServer(false);
   backBtn(); showState(); wake();
+}
+// Просим свой сервер разбудить внука: звонок на iPhone и сообщение в Telegram.
+function notifyServer(missed){
+  const srv = cleanHost(store.get('srv', null));
+  if(!srv || !RING) return;
+  const body = JSON.stringify({id:RING, who:'Дед', missed:!!missed});
+  const go = n => fetch(httpBase(srv)+'/call/ring', {method:'POST', headers:{'Content-Type':'application/json'}, body}).catch(() => { if(n < 2) setTimeout(() => go(n+1), 3000); });
+  go(0);
 }
 function wantStop(msg){
   if(out.busy){ out.busy = false; backBtn(); }
@@ -1052,6 +1130,22 @@ function regDevice(){
   fetch(httpBase(c.host)+'/call/register', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, voip:app.voip, env:app.env, token:c.tok})})
     .then(r => r.json()).then(j => { app.reg = {ok:!!j.ok && !!j.apns, why: j.ok ? (j.apns ? '' : 'На сервере нет ключа Apple для звонков') : (j.why==='token' ? 'Сервер не принял ключ доступа' : 'Сервер отказал')}; regShow(); toApp({t:'reg', ok:!!j.ok, apns:!!j.apns}); })
     .catch(() => { app.reg = {ok:false, why:'Сервер звонков недоступен'}; regShow(); toApp({t:'reg', ok:false}); });
+}
+// Telegram: сервер пишет внуку, когда дед звонит. Комнату на сервере отмечает только внук (с ключом доступа),
+// поэтому чужие запросы сообщений не вызывают.
+const tg = {st:null};
+function tgWatch(test){
+  const c = sttCfg();
+  if(mode!=='say' || !RING){ return; }
+  if(!c){ tg.st = {ok:false, why:'Нужен свой сервер: настройте «Распознавание речи» (адрес и ключ)'}; tgShow(); return; }
+  fetch(httpBase(c.host)+'/call/watch', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:RING, token:c.tok, test:!!test})})
+    .then(r => r.json()).then(j => { tg.st = {ok:!!j.ok && !!j.tg, why: !j.ok ? (j.why==='token' ? 'Сервер не принял ключ доступа' : 'Сервер отказал') : !j.tg ? 'На сервере не настроен Telegram-бот' : test ? (j.sent ? 'Тестовое сообщение отправлено ✓' : 'Telegram не принял сообщение: '+String(j.err||'').slice(0,80)) : ''}; tgShow(); })
+    .catch(() => { tg.st = {ok:false, why:'Сервер недоступен или его нужно обновить'}; tgShow(); });
+}
+function tgShow(){
+  const el = $('tgSt'); if(!el) return;
+  el.className = 'val ' + (tg.st ? (tg.st.ok ? 'okv' : 'badv') : '');
+  el.textContent = !tg.st ? 'Проверяю…' : tg.st.why || 'Включено: когда дед звонит, приходит сообщение';
 }
 function regShow(){
   const el = $('regSt'); if(!el) return;
@@ -1126,12 +1220,13 @@ function enter(m, r){
   $('foot').classList.toggle('hide', m==='read');
   $('rfoot').classList.toggle('hide', m!=='read' || !window.RTCPeerConnection); if(m==='read') backBtn();
   $('bCall').classList.toggle('hide', m!=='say' || !window.RTCPeerConnection);
+  $('bClear').classList.toggle('hide', m!=='say');
   $('typed').classList.toggle('hide', m!=='say'); $('bSend').classList.toggle('hide', m!=='say');
   shareOpen = false; $('sheet').classList.add('hide'); $('bGear').classList.toggle('hide', m!=='say'); document.body.dataset.mode = m;
   if(m==='read'){ store.set('lastRoom', r); bus(r); wake(); }
   if(m==='say'){
     store.set('myRoom', r); bus(r);
-    (store.get('hist.'+r, [])).forEach(x => upsert(x));
+    (store.get('hist.'+r, [])).forEach(x => { if((x.at||0) > clearAt()) upsert(x); });
     const url = link(r);
     const desktop = !window.SUBS_APP;
     $('shareBox').innerHTML =
@@ -1143,6 +1238,7 @@ function enter(m, r){
     +   '<div class="line"><span>Шрифт у меня</span><span class="step"><button id="mMinus" aria-label="Мельче у меня">−</button><span id="mfv"></span><button id="mPlus" aria-label="Крупнее у меня">+</button></span></div>'
     +   '<div class="line"><span>Тёмный фон</span><button id="mTheme"></button></div></div>'
     + (desktop && window.Notification ? '<div class="sec"><h3>Уведомления</h3><div class="line"><span class="val" id="nSt"></span><button id="bNotif">Включить</button></div></div>' : '')
+    + '<div class="sec"><h3>Telegram</h3><p>Когда дед звонит, бот присылает сообщение со ссылкой «Ответить».</p><div class="line"><span class="val" id="tgSt"></span><button id="bTg">Проверить</button></div></div>'
     + '<div class="sec"><h3>Сервер звонка</h3><div class="line"><span class="val" id="tSt"></span><button id="bTurn">Настроить</button></div><div id="tBox" class="tbox hide"><input type="text" id="tHost" placeholder="Адрес, например turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="text" id="tUser" placeholder="Логин" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="tPass" placeholder="Пароль" autocomplete="new-password"><div class="row"><button id="tSave" class="pri">Сохранить и проверить</button><button id="tDel">Убрать сервер</button></div><div id="tMsg" class="note"></div></div></div>'
     + '<div class="sec"><h3>Распознавание речи</h3><div class="line"><span class="val" id="sSt"></span><button id="bStt">Настроить</button></div><div id="sBox" class="tbox hide"><input type="text" id="sHost" placeholder="Адрес сервера, например turn.example.com:8443" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="sTok" placeholder="Ключ доступа" autocomplete="new-password"><div class="row"><button id="sSave" class="pri">Сохранить</button><button id="sDel">Вернуть встроенное</button></div><div id="sMsg" class="note"></div></div><div id="sDbg" class="dbg"></div></div>'
     + '<div class="sec"><h3>Другое устройство</h3><p>Чтобы говорить с дедом с другого компьютера или браузера, откройте там эту ссылку: он войдёт в эту же комнату со всеми настройками. Ссылка — как пароль, никому не пересылайте.</p><button id="bMove">Скопировать ссылку для другого устройства</button><div id="mMsg" class="note" style="margin-top:10px"></div>'
@@ -1191,7 +1287,8 @@ function enter(m, r){
       navigator.clipboard.writeText(code).then(() => { $('pMsg').textContent = 'Скопировано. Вставьте в приложении на iPhone. Это как пароль: никому не пересылайте.'; },
         () => { $('pMsg').textContent = 'Не удалось скопировать: разрешите доступ к буферу обмена.'; });
     };
-    regShow();
+    regShow(); tgShow();
+    $('bTg').onclick = () => { tg.st = null; tgShow(); tgWatch(true); };
     clearInterval(enter.dbgT);
     enter.dbgT = setInterval(() => {
       if(!shareOpen || !$('sDbg')) return;
@@ -1202,7 +1299,7 @@ function enter(m, r){
     const sShow = () => { const c = sttCfg(); $('sSt').textContent = c ? 'Через ИИ: '+c.host : (SR ? 'Встроенное в браузер' : 'Не работает в этом браузере: настройте ИИ'); return c; };
     sShow();
     $('bStt').onclick = () => { const c = sShow(); $('sBox').classList.toggle('hide'); $('sHost').value = c ? c.host : ''; $('sTok').value = c ? c.tok : ''; $('sMsg').textContent = ''; };
-    const sApply = msg => { sShow(); $('sMsg').textContent = msg; sendCfg(); regDevice(); if(rec.on){ stopRec(); startRec(); } };
+    const sApply = msg => { sShow(); $('sMsg').textContent = msg; sendCfg(); regDevice(); tgWatch(false); if(rec.on){ stopRec(); startRec(); } };
     $('sDel').onclick = () => { store.set('stt', null); $('sHost').value = $('sTok').value = ''; sApply('Распознаёт сам браузер (нужен Chrome).'); };
     $('sSave').onclick = () => {
       const c = cleanStt({host:$('sHost').value, tok:$('sTok').value});
@@ -1228,10 +1325,11 @@ $('bMic').onclick = () => rec.on ? stopRec() : startRec();
 function sendTyped(){
   const t = $('typed').value.trim(); if(!t) return;
   const id = lineId(); const who = store.get('name','Внук');
-  upsert({id, who, text:t, fin:true}); send({k:'line', id, v:1, who, text:t, fin:true});
+  const at = now(); upsert({id, who, text:t, fin:true, at}); send({k:'line', id, v:1, who, text:t, fin:true, at});
   $('typed').value='';
 }
 $('bSend').onclick = sendTyped;
+$('bClear').onclick = clearAll;
 $('typed').addEventListener('keydown', e => { if(e.key==='Enter' && !e.isComposing) sendTyped(); });
 $('bPlus').onclick = () => { fs.v = Math.min(80, fs.v+4); store.set('fs', fs.v); applyFs(); };
 $('bMinus').onclick = () => { fs.v = Math.max(18, fs.v-4); store.set('fs', fs.v); applyFs(); };

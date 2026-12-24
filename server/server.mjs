@@ -10,7 +10,8 @@
 //
 // Окружение: OPENAI_API_KEY, SUBS_TOKEN (обязательны), PORT, TLS_CERT, TLS_KEY,
 // ORIGINS (через запятую), STT_MODEL, MAX_SESSIONS,
-// APNS_KEY_PATH, APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE, STATE_DIR.
+// APNS_KEY_PATH, APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE, STATE_DIR,
+// TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, SAY_URL (сообщение в Telegram, когда звонит дед).
 import http from 'node:http';
 import https from 'node:https';
 import http2 from 'node:http2';
@@ -76,15 +77,56 @@ function apnsPush(dev, payload) {
     req.end(JSON.stringify(payload));
   });
 }
+/* ---------- Сообщение в Telegram ----------
+   Пишем только для комнат, которые внук отметил со своей страницы (/call/watch с ключом доступа):
+   иначе любой, кто знает адрес сервера, мог бы засыпать его сообщениями. */
+const TG = { token: process.env.TELEGRAM_BOT_TOKEN || '', chat: process.env.TELEGRAM_CHAT_ID || '', link: process.env.SAY_URL || 'https://redlinefixgit.github.io/subtitry/say.html' };
+const tgReady = () => !!(TG.token && TG.chat);
+const WATCH_FILE = path.join(STATE, 'watch.json');
+let watched = {};   // код комнаты для вызовов -> время отметки
+try { watched = JSON.parse(fs.readFileSync(WATCH_FILE, 'utf8')); } catch {}
+const saveWatched = () => { try { fs.mkdirSync(STATE, { recursive: true }); const tmp = WATCH_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(watched), { mode: 0o600 }); fs.renameSync(tmp, WATCH_FILE); } catch (e) { log('не удалось сохранить комнаты Telegram:', e.message); } };
+async function tgSend(text, button) {
+  if (!tgReady()) return { ok: false, err: 'not configured' };
+  try {
+    const body = { chat_id: TG.chat, text, disable_web_page_preview: true };
+    if (button) body.reply_markup = { inline_keyboard: [[{ text: button, url: TG.link }]] };
+    const r = await fetch(`${process.env.TELEGRAM_API || 'https://api.telegram.org'}/bot${TG.token}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) log('Telegram отказал:', r.status, j.description || '');
+    return { ok: !!j.ok, err: j.description || '' };
+  } catch (e) { log('Telegram недоступен:', e.message); return { ok: false, err: e.message }; }
+}
+const lastTg = new Map();
+async function tgRing(id, who, missed) {
+  if (!tgReady() || !watched[id]) return false;
+  const key = id + (missed ? ':m' : ''), t = Date.now();
+  if (t - (lastTg.get(key) || 0) < (missed ? 60000 : 45000)) return true;   // один звонок — одно сообщение
+  lastTg.set(key, t);
+  const name = String(who || 'Дед').slice(0, 40);
+  const r = missed ? await tgSend(`Пропущенный звонок: ${name} звонил и не дождался ответа.`, 'Перезвонить')
+                   : await tgSend(`📞 ${name} звонит! Откройте страницу и нажмите «Ответить».`, 'Ответить');
+  return r.ok;
+}
+function watch(m) {
+  if (!same(m.token || '', TOKEN)) return { code: 401, body: { ok: false, why: 'token' } };
+  if (!/^[0-9a-f]{32}$/.test(m.id || '')) return { code: 400, body: { ok: false, why: 'format' } };
+  if (!watched[m.id] && Object.keys(watched).length >= 50) return { code: 429, body: { ok: false, why: 'full' } };
+  if (!watched[m.id]) { watched[m.id] = Date.now(); saveWatched(); log('комната отмечена для Telegram'); }
+  return { code: 200, body: { ok: true, tg: tgReady() } };
+}
+
 const lastRing = new Map(); let ringWindow = { at: 0, n: 0 };
-async function ring(id, who) {
+async function ring(id, who, missed) {
+  const tg = await tgRing(id, who, missed);
+  if (missed) return { ok: tg, tg };
   const list = devices[id] || [];
-  if (!list.length) return { ok: false, why: 'no-device' };
-  if (!apnsReady()) return { ok: false, why: 'no-apns' };
+  if (!list.length) return { ok: tg, tg, why: 'no-device' };
+  if (!apnsReady()) return { ok: tg, tg, why: 'no-apns' };
   const now = Date.now();
-  if (now - (lastRing.get(id) || 0) < 3000) return { ok: true, sent: 0, why: 'recent' };
+  if (now - (lastRing.get(id) || 0) < 3000) return { ok: true, tg, sent: 0, why: 'recent' };
   if (now - ringWindow.at > 60000) ringWindow = { at: now, n: 0 };
-  if (++ringWindow.n > 30) return { ok: false, why: 'busy' };
+  if (++ringWindow.n > 30) return { ok: tg, tg, why: 'busy' };
   lastRing.set(id, now);
   let sent = 0;
   for (const dev of [...list]) {
@@ -96,7 +138,7 @@ async function ring(id, who) {
     }
   }
   log(`вызов: разбужено устройств ${sent} из ${list.length}`);
-  return { ok: sent > 0, sent };
+  return { ok: sent > 0 || tg, tg, sent };
 }
 function register(m) {
   if (!same(m.token || '', TOKEN)) return { code: 401, body: { ok: false, why: 'token' } };
@@ -140,7 +182,12 @@ const route = async (req, res) => {
     if (url === '/call/register') { const r = register(m); return reply(r.code, r.body); }
     if (url === '/call/ring') {
       if (!/^[0-9a-f]{32}$/.test(m.id || '')) return reply(400, { ok: false, why: 'format' });
-      return reply(200, await ring(m.id, m.who));
+      return reply(200, await ring(m.id, m.who, !!m.missed));
+    }
+    if (url === '/call/watch') {
+      const r = watch(m);
+      if (r.code === 200 && m.test && tgReady()) { const t = await tgSend('Проверка: сюда будут приходить сообщения, когда звонит дед.', 'Открыть страницу'); r.body.sent = t.ok; r.body.err = t.err; }
+      return reply(r.code, r.body);
     }
   }
   res.writeHead(404); res.end();
@@ -238,4 +285,4 @@ wss.on('connection', client => {
   client.on('error', () => end(1011, 'ошибка клиента'));
 });
 
-server.listen(PORT, process.env.BIND || '0.0.0.0', () => log(`слушаю порт ${PORT}, ${process.env.TLS_CERT ? 'TLS' : 'без TLS (только для локальной проверки)'}, модель ${MODEL}, источники: ${ORIGINS.join(', ')}, вызовы на iPhone: ${apnsReady() ? 'ключ Apple найден' : 'ключ Apple не настроен'}`));
+server.listen(PORT, process.env.BIND || '0.0.0.0', () => log(`слушаю порт ${PORT}, ${process.env.TLS_CERT ? 'TLS' : 'без TLS (только для локальной проверки)'}, модель ${MODEL}, источники: ${ORIGINS.join(', ')}, вызовы на iPhone: ${apnsReady() ? 'ключ Apple найден' : 'ключ Apple не настроен'}, Telegram: ${tgReady() ? 'настроен' : 'не настроен'}`));
